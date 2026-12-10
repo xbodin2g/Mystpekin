@@ -25,7 +25,7 @@ export const OfflineIndicator: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#14192B]/95 border border-amber-400/50 text-amber-200 text-xs font-semibold shadow-xl pointer-events-none"
+      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#2D1611]/95 border-2 border-amber-400/55 text-amber-100 text-xs font-semibold shadow-xl pointer-events-none"
     >
       <WifiOff className="w-4 h-4 text-amber-300 shrink-0" />
       <span>Mode hors-ligne · Solo et Passe-manette actifs</span>

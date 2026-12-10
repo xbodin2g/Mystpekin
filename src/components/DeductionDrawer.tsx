@@ -69,20 +69,20 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 z-40 w-full max-w-3xl bg-[#151A2C] border-l border-amber-400/30 shadow-2xl flex flex-col">
+    <div className="fixed inset-y-0 right-0 z-40 w-full max-w-3xl bg-[#291410] border-l-2 border-amber-400/55 shadow-2xl flex flex-col text-[#FFF3D6]">
       {/* Header */}
-      <div className="px-5 py-4 bg-[#111524] border-b border-white/10 flex items-center justify-between gap-3">
+      <div className="px-5 py-4 bg-[#1E0E0B] border-b border-amber-500/25 flex items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 text-xs text-amber-300">
+          <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
             <span
-              className="inline-block w-2.5 h-2.5 rounded-full"
+              className="inline-block w-2.5 h-2.5 rounded-full border border-white/50"
               style={{ backgroundColor: player.colorHex }}
             />
             <span>Carnet secret de {player.name}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono-nums">{remainingCount}/12 suspects restants</span>
           </div>
-          <h2 className="font-display text-xl font-bold text-[#F5ECD7]">
+          <h2 className="font-display text-2xl font-bold text-[#FFF3D6]">
             Fiche des Suspects & Carnet d’Enquête
           </h2>
         </div>
@@ -90,7 +90,7 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          className="p-2 rounded-xl text-amber-200 hover:text-white hover:bg-amber-500/20 transition-colors cursor-pointer"
           aria-label="Fermer le carnet"
         >
           <X className="w-5 h-5" />
@@ -98,14 +98,14 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 p-2 bg-[#111524]/70 border-b border-white/10">
+      <div className="flex items-center gap-1.5 p-2 bg-[#1E0E0B]/85 border-b border-amber-500/20">
         <button
           type="button"
           onClick={() => setTab('grid')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-display text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
             tab === 'grid'
-              ? 'bg-[#D93829] text-white'
-              : 'text-slate-300 hover:bg-white/5'
+              ? 'bg-[#D93829] text-[#FFF8E6] shadow-md'
+              : 'text-amber-100/80 hover:bg-amber-500/15'
           }`}
         >
           <Users className="w-4 h-4" />
@@ -114,10 +114,10 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
         <button
           type="button"
           onClick={() => setTab('notes')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-display text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
             tab === 'notes'
-              ? 'bg-[#D93829] text-white'
-              : 'text-slate-300 hover:bg-white/5'
+              ? 'bg-[#D93829] text-[#FFF8E6] shadow-md'
+              : 'text-amber-100/80 hover:bg-amber-500/15'
           }`}
         >
           <FileText className="w-4 h-4" />
@@ -126,10 +126,10 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
         <button
           type="button"
           onClick={() => setTab('story')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-display text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
             tab === 'story'
-              ? 'bg-[#D93829] text-white'
-              : 'text-slate-300 hover:bg-white/5'
+              ? 'bg-[#D93829] text-[#FFF8E6] shadow-md'
+              : 'text-amber-100/80 hover:bg-amber-500/15'
           }`}
         >
           <BookOpen className="w-4 h-4" />
@@ -141,7 +141,7 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
       <div className="flex-1 overflow-y-auto pekin-scroll p-5 space-y-4">
         {tab === 'grid' && (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100/90">
               <span>
                 Tous les suspects réunis sur la fiche : cliquez sur un portrait pour le rayer ou le rétablir.
               </span>
@@ -149,7 +149,7 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
                 <button
                   type="button"
                   onClick={resetGrid}
-                  className="flex items-center gap-1 text-amber-300 hover:text-amber-200 cursor-pointer"
+                  className="flex items-center gap-1 font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Tout réinitialiser</span>
@@ -159,8 +159,8 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
 
             {/* Quick trait elimination helpers */}
             {canEditGrid && (
-              <div className="rounded-xl bg-black/25 border border-white/10 p-3 space-y-2">
-                <div className="text-[11px] font-semibold text-amber-300">
+              <div className="rounded-xl bg-[#3A1E17] border border-amber-400/30 p-3.5 space-y-2">
+                <div className="font-display text-xs font-semibold text-amber-300">
                   Élimination rapide par indice (garder uniquement ceux qui…)
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -169,14 +169,14 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => applyQuickFilter(key, true)}
-                        className="px-2 py-1 rounded text-[11px] bg-white/10 hover:bg-emerald-700/60 text-slate-200 transition-colors cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#22110E] border border-amber-400/25 hover:bg-emerald-700/75 text-amber-100 transition-colors cursor-pointer"
                       >
                         + {TRAIT_LABELS[key].label}
                       </button>
                       <button
                         type="button"
                         onClick={() => applyQuickFilter(key, false)}
-                        className="px-2 py-1 rounded text-[11px] bg-white/10 hover:bg-red-800/60 text-slate-300 transition-colors cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#22110E] border border-amber-400/20 hover:bg-red-800/75 text-amber-200/90 transition-colors cursor-pointer"
                       >
                         Sans {TRAIT_LABELS[key].label.toLowerCase()}
                       </button>
@@ -206,8 +206,8 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
                     onClick={() => onToggleSuspect(s.id)}
                     className={`flex flex-col gap-2 p-2.5 rounded-xl border-2 text-left transition-all ${
                       elim
-                        ? 'border-slate-700 bg-[#1B2133] opacity-55'
-                        : 'border-amber-500/50 bg-[#F5ECD7] text-slate-900 hover:border-[#D93829] shadow-lg'
+                        ? 'border-[#5C3126] bg-[#3B1E18] opacity-55'
+                        : 'border-[#9A5322] bg-gradient-to-b from-[#FFF8E6] to-[#FDE8B8] text-[#3A1810] hover:border-[#D93829] shadow-[0_4px_0_rgba(20,7,5,0.4)]'
                     } ${canEditGrid ? 'cursor-pointer' : 'cursor-default'}`}
                   >
                     <SuspectPortrait suspect={s} eliminated={elim} size="full" />
@@ -215,29 +215,29 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
                       <div className="flex items-center justify-between gap-1">
                         <span
                           className={`font-display font-bold text-sm truncate ${
-                            elim ? 'text-slate-300 line-through' : 'text-slate-900'
+                            elim ? 'text-amber-200/80 line-through' : 'text-[#2D120B]'
                           }`}
                         >
                           {s.name}
                         </span>
                         <span
                           className={`font-mono-nums text-xs font-bold ${
-                            elim ? 'text-slate-400' : 'text-[#B91C1C]'
+                            elim ? 'text-amber-300/60' : 'text-[#B91C1C]'
                           }`}
                         >
                           N°{s.id}
                         </span>
                       </div>
                       <div
-                        className={`text-[11px] font-medium truncate ${
-                          elim ? 'text-slate-400' : 'text-slate-600'
+                        className={`text-[11px] font-bold truncate ${
+                          elim ? 'text-amber-200/60' : 'text-[#7C3A1D]'
                         }`}
                       >
                         {s.title}
                       </div>
                       <div
-                        className={`text-[11px] leading-snug pt-0.5 ${
-                          elim ? 'text-slate-500' : 'text-slate-700'
+                        className={`text-[11px] leading-snug pt-0.5 font-medium ${
+                          elim ? 'text-amber-200/50' : 'text-[#4B2317]'
                         }`}
                       >
                         {traitBadges.join(' · ')}
@@ -253,9 +253,9 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
         {tab === 'notes' && (
           <div className="space-y-3">
             {player.knownDragon && (
-              <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 p-3.5 text-sm text-amber-100">
+              <div className="rounded-xl border-2 border-amber-400/60 bg-amber-500/20 p-3.5 text-sm text-amber-100 font-semibold">
                 Espion : Le coupable se cache sous le{' '}
-                <strong>{DRAGON_INFO[player.knownDragon].name}</strong>.
+                <strong className="text-amber-300">{DRAGON_INFO[player.knownDragon].name}</strong>.
               </div>
             )}
 
@@ -267,38 +267,50 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
               return (
                 <div
                   key={locId}
-                  className={`rounded-xl border p-3.5 ${
+                  className={`rounded-xl border-2 p-3.5 ${
                     clue
                       ? isConfirmedLiar
-                        ? 'border-red-500/40 bg-red-950/30'
-                        : 'border-amber-400/30 bg-[#1D243B]'
-                      : 'border-white/10 bg-black/20'
+                        ? 'border-red-400/60 bg-[#4A1818]'
+                        : 'border-[#B4692B] bg-[#FFF6DF] text-[#3A1810]'
+                      : 'border-amber-400/20 bg-[#1F0F0C]/70 text-amber-100/75'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <span className="font-semibold text-sm text-[#F5ECD7]">
+                      <span
+                        className={`font-display font-bold text-base ${
+                          clue && !isConfirmedLiar ? 'text-[#2D120B]' : 'text-[#FFF3D6]'
+                        }`}
+                      >
                         {info.witnessName}
                       </span>
-                      <span className="text-xs text-slate-400 ml-2">
+                      <span
+                        className={`text-xs ml-2 font-semibold ${
+                          clue && !isConfirmedLiar ? 'text-[#8C4A1C]' : 'text-amber-300/70'
+                        }`}
+                      >
                         {info.locationName}
                       </span>
                     </div>
                     {clue ? (
                       <span
-                        className={`text-xs font-semibold ${
-                          isConfirmedLiar ? 'text-red-300' : 'text-emerald-300'
+                        className={`text-xs font-bold ${
+                          isConfirmedLiar ? 'text-red-300' : 'text-emerald-800'
                         }`}
                       >
-                        {isConfirmedLiar ? 'Menteur (inverser)' : 'Interrogé'}
+                        {isConfirmedLiar ? 'Menteur (à inverser)' : 'Interrogé'}
                       </span>
                     ) : (
-                      <span className="text-xs text-slate-500">Non visité</span>
+                      <span className="text-xs text-amber-200/45">Non visité</span>
                     )}
                   </div>
 
                   {clue && (
-                    <p className="text-sm text-slate-200 mt-1.5">
+                    <p
+                      className={`text-sm font-semibold mt-1.5 ${
+                        isConfirmedLiar ? 'text-amber-100' : 'text-[#3A1810]'
+                      }`}
+                    >
                       « {clue.rawStatement} »
                     </p>
                   )}
@@ -308,7 +320,7 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
                     clue.kind === 'citizen' &&
                     clue.trait &&
                     clue.traitValue !== undefined && (
-                      <p className="text-xs text-amber-300 mt-1">
+                      <p className="text-xs font-bold text-amber-300 mt-1">
                         Vérité déduite :{' '}
                         {!clue.traitValue
                           ? TRAIT_LABELS[clue.trait].trueText
@@ -323,33 +335,37 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
 
         {tab === 'story' && (
           <div className="space-y-5">
-            <div className="rounded-xl border border-amber-400/30 bg-[#F5ECD7] text-slate-900 p-4 space-y-2">
-              <div className="text-xs font-semibold text-red-800">
+            <div className="rounded-xl bd-paper p-5 space-y-2">
+              <div className="text-xs font-bold text-[#B91C1C]">
                 Énigme N°{mystery.number} · {mystery.difficulty}
               </div>
-              <h3 className="font-display text-lg font-bold">{mystery.title}</h3>
-              <p className="text-sm leading-relaxed">{mystery.story}</p>
+              <h3 className="font-display text-xl font-bold text-[#2D120B]">
+                {mystery.title}
+              </h3>
+              <p className="text-sm font-medium leading-relaxed text-[#4B2317]">
+                {mystery.story}
+              </p>
             </div>
 
             <div className="space-y-2">
-              <h4 className="text-xs font-semibold text-amber-300">
+              <h4 className="font-display text-sm font-bold text-amber-300">
                 Journal de la partie
               </h4>
               <div className="space-y-2">
                 {logs.map((entry) => (
                   <div
                     key={entry.id}
-                    className="rounded-lg bg-black/25 border border-white/10 px-3 py-2 text-xs flex items-start gap-2.5"
+                    className="rounded-xl bg-[#1F0F0C] border border-amber-500/20 px-3.5 py-2.5 text-xs flex items-start gap-2.5"
                   >
                     <span
-                      className="w-2 h-2 rounded-full mt-1 shrink-0"
+                      className="w-2.5 h-2.5 rounded-full mt-1 shrink-0"
                       style={{ backgroundColor: entry.colorHex }}
                     />
-                    <div className="text-slate-200">
-                      <span className="font-mono-nums text-slate-400 mr-1.5">
+                    <div className="text-amber-100/90">
+                      <span className="font-mono-nums text-amber-400/70 mr-1.5">
                         T{entry.turn}
                       </span>
-                      <strong className="text-[#F5ECD7]">{entry.playerName}</strong>{' '}
+                      <strong className="text-[#FFF3D6]">{entry.playerName}</strong>{' '}
                       {entry.message}
                     </div>
                   </div>

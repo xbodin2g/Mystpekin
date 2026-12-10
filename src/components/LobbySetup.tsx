@@ -176,115 +176,181 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#121624] text-[#F5ECD7]">
+    <div
+      className="min-h-screen w-full bg-[#22110E] text-[#FFF3D6]"
+      style={{
+        backgroundImage:
+          'radial-gradient(circle at 18% 12%, rgba(245, 158, 11, 0.16), transparent 45%), radial-gradient(circle at 85% 20%, rgba(217, 56, 41, 0.16), transparent 48%)',
+      }}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
         {/* Top Title Strip */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-amber-500/25 pb-6">
           <div className="space-y-1.5">
-            <div className="text-xs font-medium text-amber-300">
-              Pékin Crépusculaire · Plateau 3D Cel-Shading · 2 à 6 Détectives
+            <div className="text-xs font-bold text-amber-300 tracking-wide">
+              Pékin aux Lanternes · Plateau 3D Cel-Shading · 2 à 6 Détectives
             </div>
-            <h1 className="font-display text-3xl md:text-4xl font-bold text-[#F5ECD7] text-balance">
+            <h1 className="font-display text-3xl md:text-4xl font-bold text-[#FFF8E6] text-balance drop-shadow-[0_2px_0_rgba(20,7,5,0.8)]">
               Les Mystères de Pékin
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <PWAInstallButton />
-            <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[#1A2033] border border-white/10">
-            <button
-              type="button"
-              onClick={() => handleModeSelect('solo')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                playMode === 'solo'
-                  ? 'bg-[#D93829] text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Bot className="w-4 h-4" />
-              <span>Solo vs IA</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleModeSelect('pass_and_play')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                playMode === 'pass_and_play'
-                  ? 'bg-[#D93829] text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>Passe-manette local</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleModeSelect('online')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                playMode === 'online'
-                  ? 'bg-[#D93829] text-white'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Globe className="w-4 h-4" />
-              <span>Salon en ligne</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-[#341914] border-2 border-amber-500/35 shadow-md">
+              <button
+                type="button"
+                onClick={() => handleModeSelect('solo')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-display text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  playMode === 'solo'
+                    ? 'bg-[#D93829] text-[#FFF8E6] shadow'
+                    : 'text-amber-100/80 hover:text-white'
+                }`}
+              >
+                <Bot className="w-4 h-4" />
+                <span>Solo vs IA</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeSelect('pass_and_play')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-display text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  playMode === 'pass_and_play'
+                    ? 'bg-[#D93829] text-[#FFF8E6] shadow'
+                    : 'text-amber-100/80 hover:text-white'
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span>Passe-manette local</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeSelect('online')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-display text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  playMode === 'online'
+                    ? 'bg-[#D93829] text-[#FFF8E6] shadow'
+                    : 'text-amber-100/80 hover:text-white'
+                }`}
+              >
+                <Globe className="w-4 h-4" />
+                <span>Salon en ligne</span>
+              </button>
             </div>
           </div>
         </header>
 
-        {/* Two-column layout: Left = Mystery Booklet & Generator, Right = Players & Decryption Mode */}
+        {/* Two-column layout: Left = Mystery Booklet & Generator, Right = Players / Online Room */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* LEFT: Mystery Booklet */}
+          {/* LEFT: Mystery Booklet + Integrated Decryption Mode */}
           <section className="lg:col-span-7 space-y-5">
             <div className="flex items-center justify-between gap-4">
-              <h2 className="font-display text-2xl font-bold text-[#F5ECD7] flex items-center gap-2.5">
+              <h2 className="font-display text-2xl font-bold text-[#FFF8E6] flex items-center gap-2.5">
                 <BookOpen className="w-5 h-5 text-amber-400" />
                 <span>Livret d’Énigmes ({mysteries.length})</span>
               </h2>
-              <span className="text-xs text-slate-400">
-                Sélectionnez une affaire pour la partie
+              <span className="text-xs font-semibold text-amber-200/75">
+                Choisissez l’affaire et son mode de décryptage
               </span>
             </div>
 
-            {/* Featured Selected Mystery Preview */}
-            <div className="rounded-2xl border border-amber-400/35 bg-[#181E32] p-5 grid grid-cols-1 md:grid-cols-5 gap-5 items-stretch">
-              <div className="md:col-span-2">
-                <MysteryIllustration
-                  mystery={selectedMystery}
-                  className="h-44 md:h-full min-h-[168px] w-full"
-                />
-              </div>
-              <div className="md:col-span-3 flex flex-col justify-between space-y-3">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-xs text-amber-300">
-                    <span className="font-mono-nums">Énigme N°{selectedMystery.number}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{selectedMystery.difficulty}</span>
-                    {selectedMystery.isCustom && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>Création IA</span>
-                      </>
-                    )}
-                  </div>
-                  <h3 className="font-display text-xl font-bold text-[#F5ECD7]">
-                    {selectedMystery.title}
-                  </h3>
-                  <p className="text-sm text-slate-300 leading-relaxed">
-                    {selectedMystery.story}
-                  </p>
+            {/* Featured Selected Mystery Preview (Warm Parchment BD Card) */}
+            <div className="rounded-2xl bd-paper p-5 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-5 items-stretch">
+                <div className="md:col-span-2">
+                  <MysteryIllustration
+                    mystery={selectedMystery}
+                    className="h-44 md:h-full min-h-[168px] w-full border-2 border-[#7C3A1D]"
+                  />
                 </div>
-                {selectedMystery.storyHint && (
-                  <div className="text-xs text-emerald-300/90 pt-2 border-t border-white/10">
-                    Rumeur initiale : {selectedMystery.storyHint}
+                <div className="md:col-span-3 flex flex-col justify-between space-y-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#B91C1C]">
+                      <span className="font-mono-nums">Énigme N°{selectedMystery.number}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{selectedMystery.difficulty}</span>
+                      {selectedMystery.isCustom && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>Création IA</span>
+                        </>
+                      )}
+                    </div>
+                    <h3 className="font-display text-2xl font-bold text-[#2D120B]">
+                      {selectedMystery.title}
+                    </h3>
+                    <p className="text-sm font-medium text-[#4B2317] leading-relaxed">
+                      {selectedMystery.story}
+                    </p>
                   </div>
-                )}
+                  {selectedMystery.storyHint && (
+                    <div className="text-xs font-bold text-[#0F766E] pt-2 border-t border-[#8C4A1C]/25">
+                      Rumeur de quartier : {selectedMystery.storyHint}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Integrated Decryption Mode Selection right inside the Mystery Choice Card */}
+              <div className="pt-3 border-t-2 border-[#8C4A1C]/20 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display text-sm font-bold text-[#2D120B]">
+                    Paramètre de l’énigme : Mode de décryptage des témoins
+                  </span>
+                  <span className="text-xs font-bold text-[#9A3412]">
+                    {decryptionMode === 'classic'
+                      ? 'Accessoires de plateau'
+                      : 'Casse-têtes Myst / 7th Guest'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onChangeDecryptionMode('classic')}
+                    className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                      decryptionMode === 'classic'
+                        ? 'border-[#D93829] bg-[#D93829] text-[#FFF8E6] shadow-[0_3px_0_#7F1D1D]'
+                        : 'border-[#B4692B]/50 bg-[#FFFDF7]/75 text-[#3A1810] hover:border-[#D93829]'
+                    }`}
+                  >
+                    <div className="font-display font-bold text-sm">
+                      Mode Classique (Plateau MB)
+                    </div>
+                    <p
+                      className={`text-xs mt-0.5 ${
+                        decryptionMode === 'classic' ? 'text-amber-100' : 'text-[#6B331B]'
+                      }`}
+                    >
+                      Loupe rouge, miroir vertical du Sage et grille perforée de l’Espion.
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeDecryptionMode('tactile')}
+                    className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                      decryptionMode === 'tactile'
+                        ? 'border-[#0F766E] bg-[#0F766E] text-[#FFF8E6] shadow-[0_3px_0_#064E3B]'
+                        : 'border-[#B4692B]/50 bg-[#FFFDF7]/75 text-[#3A1810] hover:border-[#0F766E]'
+                    }`}
+                  >
+                    <div className="font-display font-bold text-sm">
+                      Mode Moderne (Myst / 7th Guest)
+                    </div>
+                    <p
+                      className={`text-xs mt-0.5 ${
+                        decryptionMode === 'tactile' ? 'text-emerald-50' : 'text-[#6B331B]'
+                      }`}
+                    >
+                      Taquin impérial, suites logiques, réseau de lanternes et anneaux d’horlogerie.
+                    </p>
+                  </button>
+                </div>
+
                 {playMode !== 'online' && (
-                  <div className="pt-2">
+                  <div className="pt-1 flex justify-end">
                     <button
                       type="button"
                       onClick={onStartLocalGame}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white text-xs sm:text-sm font-semibold shadow-lg transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-[#FFF8E6] font-display text-sm font-bold shadow-[0_3px_0_#7F1D1D] transition-colors cursor-pointer"
                     >
                       <Dice5 className="w-4 h-4" />
                       <span>Jouer cette énigme en 3D</span>
@@ -303,20 +369,20 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                     key={m.id}
                     type="button"
                     onClick={() => onSelectMystery(m)}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`p-3.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
                       active
-                        ? 'border-amber-400 bg-amber-400/15'
-                        : 'border-white/10 bg-[#181E32]/75 hover:border-amber-400/40'
+                        ? 'border-amber-300 bg-[#4A2118] shadow-[0_3px_0_rgba(20,7,5,0.6)]'
+                        : 'border-amber-500/25 bg-[#311712] hover:border-amber-400/65'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-xs text-amber-300/90 mb-1">
+                    <div className="flex items-center justify-between text-xs font-bold text-amber-300 mb-1">
                       <span className="font-mono-nums">N°{m.number}</span>
                       <span>{m.difficulty}</span>
                     </div>
-                    <div className="font-semibold text-sm text-[#F5ECD7] line-clamp-1">
+                    <div className="font-display font-bold text-base text-[#FFF8E6] line-clamp-1">
                       {m.title}
                     </div>
-                    <div className="text-xs text-slate-400 line-clamp-2 mt-1">
+                    <div className="text-xs text-amber-100/75 line-clamp-2 mt-1">
                       {m.story}
                     </div>
                   </button>
@@ -327,14 +393,14 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
             {/* AI Mystery Generator */}
             <form
               onSubmit={handleGenerateMystery}
-              className="rounded-2xl border border-emerald-400/25 bg-[#151D2E] p-5 space-y-3"
+              className="rounded-2xl border-2 border-amber-400/35 bg-[#311712] p-5 space-y-3 shadow-xl"
             >
               <div className="flex items-center justify-between gap-3">
-                <h3 className="font-display text-lg font-bold text-[#F5ECD7] flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-emerald-400" />
+                <h3 className="font-display text-lg font-bold text-[#FFF8E6] flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-400" />
                   <span>Générateur d’Énigmes Inédites</span>
                 </h3>
-                <span className="text-xs text-emerald-300/80">
+                <span className="text-xs font-semibold text-amber-300/85">
                   Validation logique automatique
                 </span>
               </div>
@@ -345,14 +411,14 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                   value={themeInput}
                   onChange={(e) => setThemeInput(e.target.value)}
                   placeholder="Ex : Vol d’un cerf-volant impérial pendant la fête des lanternes..."
-                  className="flex-1 px-3.5 py-2.5 rounded-lg bg-[#0F1422] border border-white/15 text-sm text-[#F5ECD7] placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#200E0B] border border-amber-500/30 text-sm text-[#FFF3D6] placeholder:text-amber-200/40 focus:outline-none focus:border-amber-400"
                 />
                 <select
                   value={genDifficulty}
                   onChange={(e) =>
                     setGenDifficulty(e.target.value as Mystery['difficulty'])
                   }
-                  className="px-3 py-2.5 rounded-lg bg-[#0F1422] border border-white/15 text-sm text-[#F5ECD7] focus:outline-none focus:border-amber-400"
+                  className="px-3 py-2.5 rounded-xl bg-[#200E0B] border border-amber-500/30 text-sm font-semibold text-[#FFF3D6] focus:outline-none focus:border-amber-400"
                 >
                   <option value="Initié">Initié (1 menteur)</option>
                   <option value="Détective">Détective (2 menteurs)</option>
@@ -361,7 +427,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                 <button
                   type="submit"
                   disabled={generating}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] disabled:bg-[#3B231E] text-[#FFF8E6] font-display text-sm font-bold shadow-[0_3px_0_#064E3B] transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {generating ? (
                     <>
@@ -378,63 +444,21 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
               </div>
 
               {genError && (
-                <p className="text-xs text-red-300">{genError}</p>
+                <p className="text-xs font-semibold text-red-300">{genError}</p>
               )}
             </form>
           </section>
 
-          {/* RIGHT: Decryption Mode + Players / Online Room */}
+          {/* RIGHT: Players / Bots OR Online Room */}
           <section className="lg:col-span-5 space-y-5">
-            {/* Decryption Mode Selector */}
-            <div className="rounded-2xl border border-white/10 bg-[#181E32] p-5 space-y-3">
-              <h2 className="font-display text-lg font-bold text-[#F5ECD7]">
-                Mode de Décryptage 3D
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => onChangeDecryptionMode('classic')}
-                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                    decryptionMode === 'classic'
-                      ? 'border-[#D93829] bg-[#D93829]/15'
-                      : 'border-white/10 bg-black/20 hover:border-white/25'
-                  }`}
-                >
-                  <div className="font-semibold text-sm text-[#F5ECD7]">
-                    Classique MB 3D
-                  </div>
-                  <p className="text-xs text-slate-300 mt-1">
-                    Filtre rouge, miroir du Sage et grille perforée SPY.
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeDecryptionMode('tactile')}
-                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                    decryptionMode === 'tactile'
-                      ? 'border-amber-400 bg-amber-400/15'
-                      : 'border-white/10 bg-black/20 hover:border-white/25'
-                  }`}
-                >
-                  <div className="font-semibold text-sm text-[#F5ECD7]">
-                    Mini-énigmes Tactiles 3D
-                  </div>
-                  <p className="text-xs text-slate-300 mt-1">
-                    Sceaux de jade, estampe à gratter, astrolabe et ombres chinoises.
-                  </p>
-                </button>
-              </div>
-            </div>
-
-            {/* Players / Bots Configuration OR Online Lobby */}
             {playMode !== 'online' ? (
-              <div className="rounded-2xl border border-white/10 bg-[#181E32] p-5 space-y-4">
+              <div className="rounded-2xl border-2 border-amber-400/40 bg-[#311712] p-5 space-y-4 shadow-xl">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="font-display text-lg font-bold text-[#F5ECD7]">
+                    <h2 className="font-display text-xl font-bold text-[#FFF8E6]">
                       Détectives en Pousse-Pousse ({players.length}/6)
                     </h2>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-amber-200/75">
                       À défaut de joueur humain, ajoutez des bots IA.
                     </p>
                   </div>
@@ -442,7 +466,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                     <button
                       type="button"
                       onClick={addPlayerSlot}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-amber-300 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-xs font-bold text-amber-200 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Ajouter</span>
@@ -458,10 +482,10 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                     return (
                       <div
                         key={idx}
-                        className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#111524] border border-white/10"
+                        className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#22100C] border border-amber-500/25"
                       >
                         <span
-                          className="w-4 h-4 rounded-full shrink-0 border border-white/40"
+                          className="w-4 h-4 rounded-full shrink-0 border border-white/50"
                           style={{ backgroundColor: preset.hex }}
                         />
 
@@ -476,7 +500,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                               name: p.isAI ? `${nextPreset.name} (IA)` : nextPreset.name,
                             });
                           }}
-                          className="bg-[#1A2033] text-xs font-semibold text-[#F5ECD7] rounded-lg px-2 py-1.5 border border-white/10"
+                          className="bg-[#381B15] text-xs font-bold text-[#FFF3D6] rounded-lg px-2 py-1.5 border border-amber-500/25"
                         >
                           {DETECTIVE_PRESETS.map((d) => (
                             <option key={d.id} value={d.id}>
@@ -489,7 +513,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                           type="text"
                           value={p.name}
                           onChange={(e) => updatePlayer(idx, { name: e.target.value })}
-                          className="flex-1 min-w-0 bg-transparent border-b border-white/15 px-1.5 py-1 text-xs text-[#F5ECD7] focus:outline-none focus:border-amber-400"
+                          className="flex-1 min-w-0 bg-transparent border-b border-amber-400/30 px-1.5 py-1 text-xs font-semibold text-[#FFF3D6] focus:outline-none focus:border-amber-400"
                         />
 
                         <button
@@ -503,11 +527,11 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                                 : preset.name,
                             })
                           }
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap ${
                             p.isAI
-                              ? 'bg-emerald-700/50 text-emerald-200 border border-emerald-500/40'
-                              : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
-                          } ${playMode === 'solo' && idx === 0 ? 'opacity-60 cursor-not-allowed' : ''}`}
+                              ? 'bg-[#0F766E]/60 text-emerald-100 border border-emerald-400/45'
+                              : 'bg-amber-500/25 text-amber-200 border border-amber-400/50'
+                          } ${playMode === 'solo' && idx === 0 ? 'opacity-65 cursor-not-allowed' : ''}`}
                         >
                           {p.isAI ? (
                             <>
@@ -526,7 +550,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                           <button
                             type="button"
                             onClick={() => removePlayerSlot(idx)}
-                            className="p-1.5 text-slate-400 hover:text-red-400 cursor-pointer"
+                            className="p-1.5 text-amber-200/60 hover:text-red-400 cursor-pointer"
                             aria-label="Retirer ce joueur"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -540,36 +564,36 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                 <button
                   type="button"
                   onClick={onStartLocalGame}
-                  className="w-full py-3.5 px-6 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white font-semibold text-base shadow-xl flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+                  className="w-full py-3.5 px-6 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-[#FFF8E6] font-display font-bold text-lg shadow-[0_4px_0_#7F1D1D,0_14px_28px_rgba(0,0,0,0.45)] flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
                 >
                   <Dice5 className="w-5 h-5" />
                   <span>Lancer l’Enquête en 3D</span>
                 </button>
               </div>
             ) : (
-              <div className="rounded-2xl border border-white/10 bg-[#181E32] p-5 space-y-4">
-                <h2 className="font-display text-lg font-bold text-[#F5ECD7]">
+              <div className="rounded-2xl border-2 border-amber-400/40 bg-[#311712] p-5 space-y-4 shadow-xl">
+                <h2 className="font-display text-xl font-bold text-[#FFF8E6]">
                   Salon Multijoueur en Ligne
                 </h2>
 
                 {!onlineState.roomCode ? (
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <label className="text-xs text-slate-300 space-y-1">
+                      <label className="text-xs font-semibold text-amber-200/90 space-y-1">
                         <span>Votre nom de détective</span>
                         <input
                           type="text"
                           value={onlineName}
                           onChange={(e) => setOnlineName(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg bg-[#111524] border border-white/15 text-sm text-[#F5ECD7]"
+                          className="w-full px-3 py-2 rounded-xl bg-[#22100C] border border-amber-500/30 text-sm text-[#FFF3D6]"
                         />
                       </label>
-                      <label className="text-xs text-slate-300 space-y-1">
+                      <label className="text-xs font-semibold text-amber-200/90 space-y-1">
                         <span>Pion Pousse-Pousse</span>
                         <select
                           value={onlinePresetId}
                           onChange={(e) => setOnlinePresetId(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg bg-[#111524] border border-white/15 text-sm text-[#F5ECD7]"
+                          className="w-full px-3 py-2 rounded-xl bg-[#22100C] border border-amber-500/30 text-sm text-[#FFF3D6]"
                         >
                           {DETECTIVE_PRESETS.map((d) => (
                             <option key={d.id} value={d.id}>
@@ -583,26 +607,26 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                     <button
                       type="button"
                       onClick={() => onCreateOnlineRoom(onlineName, onlinePresetId)}
-                      className="w-full py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white font-semibold text-sm transition-colors cursor-pointer"
+                      className="w-full py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-[#FFF8E6] font-display font-bold text-base shadow-[0_3px_0_#7F1D1D] transition-colors cursor-pointer"
                     >
                       Créer un Salon avec cette Énigme
                     </button>
 
-                    <div className="flex items-center gap-2 pt-2 border-t border-white/10">
+                    <div className="flex items-center gap-2 pt-2 border-t border-amber-500/20">
                       <input
                         type="text"
                         value={joinCodeInput}
                         onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                         placeholder="Code salon (ex: A7K9P)"
                         maxLength={6}
-                        className="flex-1 px-3 py-2 rounded-lg bg-[#111524] border border-white/15 text-sm font-mono-nums uppercase text-[#F5ECD7]"
+                        className="flex-1 px-3 py-2 rounded-xl bg-[#22100C] border border-amber-500/30 text-sm font-mono-nums uppercase text-[#FFF3D6]"
                       />
                       <button
                         type="button"
                         onClick={() =>
                           onJoinOnlineRoom(joinCodeInput, onlineName, onlinePresetId)
                         }
-                        className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+                        className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#2D120B] font-display font-bold text-sm transition-colors cursor-pointer"
                       >
                         Rejoindre
                       </button>
@@ -610,9 +634,9 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between p-3 rounded-xl bg-[#111524] border border-amber-400/40">
+                    <div className="flex items-center justify-between p-3.5 rounded-xl bg-[#22100C] border-2 border-amber-400/50">
                       <div>
-                        <div className="text-xs text-slate-400">Code du salon à partager</div>
+                        <div className="text-xs text-amber-200/75">Code du salon à partager</div>
                         <div className="font-mono-nums text-2xl font-bold text-amber-300 tracking-widest">
                           {onlineState.roomCode}
                         </div>
@@ -622,7 +646,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                           <button
                             type="button"
                             onClick={onOnlineAddBot}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700/60 hover:bg-emerald-600/70 text-xs font-semibold text-emerald-100 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] text-xs font-bold text-emerald-50 cursor-pointer"
                           >
                             <Bot className="w-3.5 h-3.5" />
                             <span>+ Bot IA</span>
@@ -638,19 +662,19 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                         return (
                           <div
                             key={m.clientId}
-                            className="flex items-center justify-between px-3 py-2 rounded-lg bg-black/25 border border-white/10 text-xs"
+                            className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#22100C]/80 border border-amber-500/20 text-xs"
                           >
                             <div className="flex items-center gap-2">
                               <span
                                 className="w-3 h-3 rounded-full"
                                 style={{ backgroundColor: preset.hex }}
                               />
-                              <span className="font-semibold text-[#F5ECD7]">
+                              <span className="font-bold text-[#FFF3D6]">
                                 {m.name}
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <span className="text-slate-400">
+                              <span className="text-amber-200/70">
                                 {m.isAI ? 'Bot IA' : m.connected ? 'Connecté' : 'Hors-ligne'}
                               </span>
                               {m.isAI &&
@@ -673,12 +697,12 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                       <button
                         type="button"
                         onClick={onOnlineStartGame}
-                        className="w-full py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white font-semibold text-sm cursor-pointer"
+                        className="w-full py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-[#FFF8E6] font-display font-bold text-base shadow-[0_3px_0_#7F1D1D] cursor-pointer"
                       >
                         Démarrer la Partie (complète avec IA si seul)
                       </button>
                     ) : (
-                      <p className="text-xs text-center text-slate-400">
+                      <p className="text-xs text-center text-amber-200/75">
                         En attente du lancement par l’hôte...
                       </p>
                     )}
@@ -686,7 +710,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                 )}
 
                 {onlineState.error && (
-                  <p className="text-xs text-red-300">{onlineState.error}</p>
+                  <p className="text-xs font-semibold text-red-300">{onlineState.error}</p>
                 )}
               </div>
             )}

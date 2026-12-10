@@ -9,13 +9,13 @@ interface BoxIntroOverlayProps {
 
 export const BoxIntroOverlay: React.FC<BoxIntroOverlayProps> = ({ onFinish }) => {
   return (
-    <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#0D1418] relative overflow-x-hidden px-4 py-6 sm:p-8">
-      {/* Warm twilight radial aura behind the box artwork */}
+    <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#20100D] relative overflow-x-hidden px-4 py-6 sm:p-8">
+      {/* Warm Peking lantern & golden sunset radial glow */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at 50% 42%, rgba(27, 138, 107, 0.24) 0%, rgba(234, 179, 8, 0.08) 38%, rgba(13, 20, 24, 0.98) 76%)',
+            'radial-gradient(circle at 50% 40%, rgba(245, 158, 11, 0.28) 0%, rgba(217, 56, 41, 0.16) 42%, rgba(32, 16, 13, 0.98) 78%)',
         }}
       />
 
@@ -30,7 +30,7 @@ export const BoxIntroOverlay: React.FC<BoxIntroOverlayProps> = ({ onFinish }) =>
           initial={{ scale: 1.03 }}
           animate={{ scale: 1 }}
           transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
-          className="relative w-full aspect-video rounded-2xl overflow-hidden border-2 border-amber-400/55 shadow-[0_28px_80px_rgba(0,0,0,0.75)] bg-[#14201C]"
+          className="relative w-full aspect-video rounded-2xl overflow-hidden border-[3px] border-amber-400/75 shadow-[0_28px_80px_rgba(0,0,0,0.75)] bg-[#291510]"
         >
           <img
             src={boxArtRestored}
@@ -39,13 +39,13 @@ export const BoxIntroOverlay: React.FC<BoxIntroOverlayProps> = ({ onFinish }) =>
           />
 
           {/* Subtle golden top-corner badge */}
-          <div className="absolute top-3 left-3 sm:top-4 sm:left-4 px-3 py-1 rounded-lg bg-[#0D1418]/85 border border-amber-400/45 text-[11px] sm:text-xs font-semibold text-amber-200 flex items-center gap-1.5">
+          <div className="absolute top-3 left-3 sm:top-4 sm:left-4 px-3.5 py-1.5 rounded-lg bg-[#2A1410]/90 border-2 border-amber-400/65 text-xs font-bold text-amber-200 flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>Édition 3D Cel-Shading</span>
+            <span>Édition BD 3D Cel-Shading</span>
           </div>
 
           {/* Subtle vignette at bottom edge */}
-          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0D1418]/85 via-[#0D1418]/25 to-transparent pointer-events-none" />
+          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#20100D]/85 via-[#20100D]/25 to-transparent pointer-events-none" />
         </motion.div>
 
         {/* Action Footer */}
@@ -55,15 +55,15 @@ export const BoxIntroOverlay: React.FC<BoxIntroOverlayProps> = ({ onFinish }) =>
           transition={{ delay: 0.25, duration: 0.55 }}
           className="mt-5 sm:mt-6 flex flex-col items-center text-center gap-4 max-w-xl"
         >
-          <p className="text-sm sm:text-base text-slate-200/90 leading-relaxed">
-            Sillonnez les rues de Pékin en pousse-pousse, décodez les témoignages secrets
+          <p className="text-sm sm:text-base text-amber-100/95 leading-relaxed font-medium">
+            Sillonnez les rues illuminées de Pékin en pousse-pousse, décodez les témoignages secrets
             et démasquez le coupable caché sous l’un des quatre Dragons avant vos rivaux.
           </p>
 
           <button
             type="button"
             onClick={onFinish}
-            className="inline-flex items-center gap-3 px-8 py-3.5 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] active:scale-[0.99] text-white font-semibold text-base shadow-2xl border border-amber-300/45 transition-all cursor-pointer"
+            className="inline-flex items-center gap-3 px-8 py-3.5 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] active:scale-[0.99] text-[#FFF8E6] font-display font-bold text-lg shadow-[0_5px_0_#7F1D1D,0_16px_32px_rgba(0,0,0,0.5)] border-2 border-amber-300/70 transition-all cursor-pointer"
           >
             <span>Ouvrir le Livret d’Enquêtes</span>
             <ArrowRight className="w-5 h-5" />

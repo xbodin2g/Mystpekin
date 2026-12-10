@@ -1,25 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Fredoka", "Nunito", Georgia, sans-serif;
+  --font-sans: "Nunito", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --bg-twilight: #121624;
-  --surface-ink: #1a2033;
-  --surface-parchment: #f5ecd7;
+  --bg-twilight: #22110e;
+  --surface-lacquer: #331914;
+  --surface-parchment: #fff3d6;
   --accent-vermilion: #d93829;
-  --accent-imperial: #eab308;
-  --accent-jade: #1b8a6b;
+  --accent-imperial: #f59e0b;
+  --accent-jade: #0f766e;
 }
 
 body {
   font-family: var(--font-sans);
   background-color: var(--bg-twilight);
-  color: #f5ecd7;
+  color: #fff3d6;
 }
 
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: 0.01em;
 }
 
 .font-mono-nums {
@@ -27,23 +28,35 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.bd-panel {
+  border-width: 2px;
+  box-shadow: 0 5px 0 rgba(20, 7, 5, 0.55), 0 14px 32px rgba(0, 0, 0, 0.45);
+}
+
+.bd-paper {
+  background: linear-gradient(180deg, #fff8e6 0%, #fceac2 100%);
+  color: #3a1810;
+  border: 2px solid #8c4a1c;
+  box-shadow: 0 4px 0 rgba(92, 34, 15, 0.35), 0 12px 24px rgba(0, 0, 0, 0.32);
+}
+
 /* Custom subtle scrollbars for drawers and modals */
 .pekin-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 .pekin-scroll::-webkit-scrollbar-track {
-  background: rgba(18, 22, 36, 0.4);
+  background: rgba(34, 17, 14, 0.5);
 }
 
 .pekin-scroll::-webkit-scrollbar-thumb {
-  background: rgba(234, 179, 8, 0.35);
+  background: rgba(245, 158, 11, 0.48);
   border-radius: 9999px;
 }
 
 .pekin-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(234, 179, 8, 0.6);
+  background: rgba(245, 158, 11, 0.75);
 }
 
 @keyframes lanternSway {

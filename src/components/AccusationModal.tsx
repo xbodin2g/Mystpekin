@@ -37,26 +37,26 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0E18]/90 p-4">
-      <div className="w-full max-w-5xl rounded-2xl border border-amber-400/45 bg-[#161B2E] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-        <div className="px-6 py-4 bg-[#111524] border-b border-white/10 flex items-center justify-between gap-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#180B08]/90 p-4">
+      <div className="w-full max-w-5xl rounded-2xl border-2 border-amber-400/60 bg-[#2A1410] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        <div className="px-6 py-4 bg-[#1E0E0B] border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs text-amber-300">
+            <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
               <span
-                className="inline-block w-2.5 h-2.5 rounded-full"
+                className="inline-block w-2.5 h-2.5 rounded-full border border-white/40"
                 style={{ backgroundColor: dragonInfo.hex }}
               />
               <span>Accusation sous le {dragonInfo.name}</span>
               <span aria-hidden="true">·</span>
               <span>{mysteryTitle}</span>
             </div>
-            <h2 className="font-display text-2xl font-bold text-[#F5ECD7]">
+            <h2 className="font-display text-2xl font-bold text-[#FFF3D6]">
               Carte Écran « Qui est le coupable ? »
             </h2>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-red-300 bg-red-950/50 border border-red-500/30 px-3 py-1.5 rounded-lg">
-            <ShieldAlert className="w-4 h-4 shrink-0" />
+          <div className="flex items-center gap-2 text-xs font-semibold text-amber-100 bg-[#5C1A16] border border-red-400/50 px-3.5 py-2 rounded-xl">
+            <ShieldAlert className="w-4 h-4 shrink-0 text-amber-300" />
             <span>Attention : une fausse accusation vous élimine !</span>
           </div>
         </div>
@@ -65,14 +65,14 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
           {verifying && selectedSuspect ? (
             <div className="py-10 flex flex-col items-center justify-center space-y-4 text-center">
               <div className="relative w-80 h-32 rounded-xl border-4 border-amber-400 bg-[#D93829] flex items-center justify-center shadow-2xl">
-                <div className="w-24 h-20 rounded-lg bg-[#F5ECD7] border-4 border-slate-900 flex flex-col items-center justify-center">
-                  <span className="text-[10px] font-bold text-slate-500">VERDICT</span>
-                  <span className="font-mono-nums text-2xl font-bold text-slate-900">
+                <div className="w-24 h-20 rounded-lg bg-[#FFF8E6] border-4 border-[#3A1810] flex flex-col items-center justify-center">
+                  <span className="text-[10px] font-bold text-[#8C4A1C]">VERDICT</span>
+                  <span className="font-mono-nums text-2xl font-bold text-[#2D120B]">
                     N°{selectedSuspect.id}
                   </span>
                 </div>
               </div>
-              <p className="font-display text-xl text-amber-200 flex items-center gap-2">
+              <p className="font-display text-2xl text-amber-200 flex items-center gap-2">
                 <Sparkles className="w-5 h-5" />
                 Vérification de la carte écran en cours...
               </p>
@@ -89,10 +89,10 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
                     onClick={() => setSelectedSuspectId(s.id)}
                     className={`flex flex-col gap-2 p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-amber-400 bg-[#FDE68A] text-slate-950 ring-2 ring-amber-300'
+                        ? 'border-amber-300 bg-[#FDE68A] text-[#2D120B] ring-2 ring-amber-300 shadow-[0_4px_0_#92400E]'
                         : isEliminated
-                          ? 'border-slate-700 bg-[#1B2133] text-slate-400 opacity-55 hover:opacity-85'
-                          : 'border-amber-500/45 bg-[#F5ECD7] text-slate-900 hover:border-[#D93829]'
+                          ? 'border-[#5C3126] bg-[#3B1E18] text-amber-200/70 opacity-55 hover:opacity-85'
+                          : 'border-[#9A5322] bg-gradient-to-b from-[#FFF8E6] to-[#FDE8B8] text-[#3A1810] hover:border-[#D93829]'
                     }`}
                   >
                     <SuspectPortrait suspect={s} eliminated={isEliminated} size="full" />
@@ -103,15 +103,15 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
                         </span>
                         <span
                           className={`font-mono-nums text-xs font-bold ${
-                            isEliminated ? 'text-slate-400' : 'text-[#B91C1C]'
+                            isEliminated ? 'text-amber-300/60' : 'text-[#B91C1C]'
                           }`}
                         >
                           N°{s.id}
                         </span>
                       </div>
                       <div
-                        className={`text-[11px] truncate ${
-                          isEliminated ? 'text-slate-400' : 'text-slate-700'
+                        className={`text-[11px] font-semibold truncate ${
+                          isEliminated ? 'text-amber-200/60' : 'text-[#7C3A1D]'
                         }`}
                       >
                         {s.title}
@@ -124,8 +124,8 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
           )}
         </div>
 
-        <div className="px-6 py-4 bg-[#111524] border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-          <div className="text-sm text-slate-300">
+        <div className="px-6 py-4 bg-[#1E0E0B] border-t border-amber-500/25 flex flex-wrap items-center justify-between gap-4">
+          <div className="text-sm text-amber-100/90 font-medium">
             {selectedSuspect ? (
               <span>
                 « J’accuse <strong className="text-amber-300">{selectedSuspect.name}</strong> (N°
@@ -140,7 +140,7 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
             type="button"
             disabled={!selectedSuspectId || verifying}
             onClick={handleSubmit}
-            className="px-6 py-2.5 rounded-lg font-semibold text-sm bg-[#D93829] hover:bg-[#B91C1C] disabled:bg-slate-700 disabled:text-slate-400 text-white transition-colors cursor-pointer whitespace-nowrap"
+            className="px-6 py-2.5 rounded-xl font-display font-bold text-base bg-[#D93829] hover:bg-[#B91C1C] disabled:bg-[#4A251D] disabled:text-amber-200/40 text-[#FFF8E6] shadow-[0_3px_0_#7F1D1D] transition-colors cursor-pointer whitespace-nowrap"
           >
             Prononcer l’accusation
           </button>

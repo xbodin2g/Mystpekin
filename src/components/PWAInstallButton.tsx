@@ -60,17 +60,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       </button>
 
       {showGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="max-w-md w-full rounded-2xl border border-amber-400/40 bg-[#171C2E] p-6 space-y-4 shadow-2xl text-left">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A0B08]/85 p-4">
+          <div className="max-w-md w-full rounded-2xl bd-panel border-amber-400/50 bg-[#291410] p-6 space-y-4 text-left">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-lg font-bold text-[#F5ECD7] flex items-center gap-2">
+              <h3 className="font-display text-lg font-bold text-[#FFF3D6] flex items-center gap-2">
                 <Download className="w-5 h-5 text-amber-400" />
                 <span>Installer Les Mystères de Pékin</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg text-amber-200/80 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

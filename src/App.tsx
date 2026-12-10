@@ -495,7 +495,7 @@ export default function App() {
       : 12;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#121624] select-none">
+    <div className="relative w-screen h-screen overflow-hidden bg-[#22110E] select-none">
       {/* FULLSCREEN 3D CEL-SHADED BOARD CANVAS */}
       <PekingBoardCanvas
         gameState={gameState}
@@ -511,21 +511,21 @@ export default function App() {
 
       {/* TOP COMPACT BAR (Solid/semi-opaque, zero backdrop-blur over WebGL!) */}
       <header className="fixed top-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#14192B]/92 border border-amber-400/30 shadow-xl">
+        <div className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#2D1611]/95 border-2 border-amber-400/45 shadow-xl">
           <button
             type="button"
             onClick={() => {
               setGameState(null);
               setDrawerOpen(false);
             }}
-            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-amber-200/85 hover:text-white hover:bg-amber-500/20 transition-colors cursor-pointer"
             title="Retour au menu"
           >
             <Home className="w-4 h-4" />
           </button>
-          <div className="h-5 w-px bg-white/15" />
+          <div className="h-5 w-px bg-amber-300/25" />
           <div className="min-w-0">
-            <div className="text-[11px] text-amber-300 flex items-center gap-1.5">
+            <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
               <span>Énigme N°{gameState.mystery.number}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono-nums">Tour {gameState.turnNumber}</span>
@@ -536,15 +536,15 @@ export default function App() {
                 </>
               )}
             </div>
-            <div className="font-display text-sm font-bold text-[#F5ECD7] truncate max-w-[260px] sm:max-w-sm">
+            <div className="font-display text-sm font-bold text-[#FFF3D6] truncate max-w-[260px] sm:max-w-sm">
               {gameState.mystery.title}
             </div>
           </div>
         </div>
 
         {/* Turn Players Strip & Utility Icons */}
-        <div className="pointer-events-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-[#14192B]/92 border border-white/15 shadow-xl">
-          <div className="hidden md:flex items-center gap-2 pr-2 border-r border-white/15">
+        <div className="pointer-events-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-[#2D1611]/95 border-2 border-amber-400/35 shadow-xl">
+          <div className="hidden md:flex items-center gap-2 pr-2 border-r border-amber-300/20">
             {gameState.players.map((p, idx) => {
               const isTurn = idx === gameState.currentPlayerIndex;
               return (
@@ -554,8 +554,8 @@ export default function App() {
                     p.status === 'eliminated'
                       ? 'opacity-40 line-through'
                       : isTurn
-                        ? 'bg-amber-400/20 border border-amber-400/60 text-amber-100 font-semibold'
-                        : 'text-slate-300'
+                        ? 'bg-amber-500/25 border border-amber-300/70 text-[#FFF3D6] font-bold'
+                        : 'text-amber-100/80'
                   }`}
                 >
                   <span
@@ -573,7 +573,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setRulesOpen(true)}
-            className="p-1.5 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
             title="Règles rapides"
           >
             <HelpCircle className="w-4 h-4" />
@@ -581,7 +581,7 @@ export default function App() {
           <button
             type="button"
             onClick={toggleMute}
-            className="p-1.5 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
             title={muted ? 'Activer le son' : 'Couper le son'}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -595,7 +595,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => setDockCollapsed((c) => !c)}
-          className="pointer-events-auto mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-t-lg bg-[#14192B]/95 border border-b-0 border-amber-400/30 text-[11px] font-semibold text-amber-200 hover:text-white cursor-pointer"
+          className="pointer-events-auto mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-t-lg bg-[#2D1611]/95 border-2 border-b-0 border-amber-400/45 text-[11px] font-bold text-amber-200 hover:text-white cursor-pointer"
         >
           {dockCollapsed ? (
             <>
@@ -611,16 +611,16 @@ export default function App() {
         </button>
 
         {!dockCollapsed && activePlayer && (
-          <div className="pointer-events-auto w-full rounded-2xl bg-[#14192B]/95 border border-amber-400/35 shadow-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="pointer-events-auto w-full rounded-2xl bd-panel bg-[#2D1611]/96 border-amber-400/50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             {/* Left: Active Turn Info + Directional/Dice Controls */}
             <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
-              <div className="flex items-center gap-2.5 pr-3 border-r border-white/10">
+              <div className="flex items-center gap-2.5 pr-3 border-r border-amber-300/20">
                 <span
-                  className="w-3.5 h-3.5 rounded-full border border-white/40 shrink-0"
+                  className="w-3.5 h-3.5 rounded-full border border-white/50 shrink-0"
                   style={{ backgroundColor: activePlayer.colorHex }}
                 />
                 <div>
-                  <div className="text-xs font-semibold text-[#F5ECD7]">
+                  <div className="text-xs font-bold text-[#FFF3D6]">
                     {activePlayer.name}
                   </div>
                   <div className="text-[11px] text-amber-300">
@@ -646,7 +646,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={dispatchRollDice}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white text-sm font-semibold shadow-lg transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/40 text-white text-sm font-bold shadow-lg transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Dice5 className="w-4 h-4" />
                   <span>Lancer le Dé</span>
@@ -656,7 +656,7 @@ export default function App() {
               {/* Directional Step Buttons at Crossroads (doubles 3D arrow clicks!) */}
               {canLocalInteract && gameState.phase === 'CHOOSING_PATH' && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-mono-nums text-xs font-bold px-2 py-1 rounded bg-amber-400/20 text-amber-300 mr-1">
+                  <span className="font-mono-nums text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 mr-1">
                     Dé: {gameState.diceValue} · Reste: {gameState.remainingSteps}
                   </span>
                   {stepOptions.openNeighbors.map((nId) => (
@@ -664,7 +664,7 @@ export default function App() {
                       key={nId}
                       type="button"
                       onClick={() => dispatchStepToNode(nId)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#291410] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shadow"
                     >
                       <Navigation className="w-3.5 h-3.5" />
                       <span>{getDirectionLabel(activePlayer.nodeId, nId)}</span>
@@ -675,7 +675,7 @@ export default function App() {
                       key={dn.nodeId}
                       type="button"
                       onClick={() => setConfirmDragonAccuseNode(dn.nodeId)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>Accuser ({DRAGON_INFO[dn.dragon].name})</span>
                     </button>
@@ -691,10 +691,10 @@ export default function App() {
                       key={c}
                       type="button"
                       onClick={() => dispatchSelectDragonToMove(c)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                         gameState.pendingDragonToMove === c
-                          ? 'border-amber-300 bg-white/20 text-white'
-                          : 'border-white/15 bg-black/30 text-slate-300'
+                          ? 'border-amber-300 bg-amber-500/30 text-[#FFF3D6]'
+                          : 'border-amber-500/25 bg-[#1B0C09]/60 text-amber-100/80'
                       }`}
                     >
                       {DRAGON_INFO[c].name}
@@ -706,17 +706,17 @@ export default function App() {
 
             {/* Right: Camera Presets + Deduction Notebook Toggle */}
             <div className="flex items-center gap-2 shrink-0">
-              <div className="hidden sm:flex items-center gap-1 p-1 rounded-lg bg-black/35 border border-white/10">
+              <div className="hidden sm:flex items-center gap-1 p-1 rounded-lg bg-[#1A0B08]/75 border border-amber-400/25">
                 <button
                   type="button"
                   onClick={() => {
                     setCameraPreset('overview');
                     setCameraTrigger((t) => t + 1);
                   }}
-                  className={`px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer ${
+                  className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
                     cameraPreset === 'overview'
-                      ? 'bg-white/20 text-white'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-amber-500/30 text-[#FFF3D6]'
+                      : 'text-amber-200/70 hover:text-white'
                   }`}
                 >
                   Vue Pékin
@@ -727,10 +727,10 @@ export default function App() {
                     setCameraPreset('follow');
                     setCameraTrigger((t) => t + 1);
                   }}
-                  className={`px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer ${
+                  className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
                     cameraPreset === 'follow'
-                      ? 'bg-white/20 text-white'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-amber-500/30 text-[#FFF3D6]'
+                      : 'text-amber-200/70 hover:text-white'
                   }`}
                 >
                   Suivre Pion
@@ -740,9 +740,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#293548] border border-amber-400/40 text-xs font-semibold text-[#F5ECD7] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#4B2318] hover:bg-[#5E2C1E] border-2 border-amber-400/50 text-xs font-bold text-[#FFF3D6] transition-colors cursor-pointer whitespace-nowrap shadow"
               >
-                <BookOpen className="w-4 h-4 text-amber-400" />
+                <BookOpen className="w-4 h-4 text-amber-300" />
                 <span>Carnet ({remainingForLocal}/12)</span>
               </button>
             </div>
@@ -752,18 +752,18 @@ export default function App() {
 
       {/* PASS-THE-DEVICE PRIVACY SCREEN (Passe-manette local) */}
       {gameState.phase === 'PASS_DEVICE' && activePlayer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0E18] p-6">
-          <div className="max-w-md w-full rounded-2xl border border-amber-400/40 bg-[#171C2E] p-7 text-center space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A0B08]/95 p-6">
+          <div className="max-w-md w-full rounded-2xl bd-panel border-amber-400/55 bg-[#291410] p-7 text-center space-y-4">
             <div
-              className="w-12 h-12 rounded-full mx-auto flex items-center justify-center border-2 border-white/40"
+              className="w-12 h-12 rounded-full mx-auto flex items-center justify-center border-2 border-amber-200/70 shadow-lg"
               style={{ backgroundColor: activePlayer.colorHex }}
             >
               <Eye className="w-6 h-6 text-white" />
             </div>
-            <h2 className="font-display text-2xl font-bold text-[#F5ECD7]">
+            <h2 className="font-display text-2xl font-bold text-[#FFF3D6]">
               « Motus et bouche cousue ! »
             </h2>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-amber-100/85">
               Passez l’écran à{' '}
               <strong className="text-amber-300">{activePlayer.name}</strong> pour
               préserver le secret de ses indices.
@@ -773,7 +773,7 @@ export default function App() {
               onClick={() =>
                 setGameState((s) => (s ? confirmPassDevice(s) : s))
               }
-              className="w-full py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white font-semibold text-sm cursor-pointer"
+              className="w-full py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/40 text-white font-bold text-sm cursor-pointer shadow-lg"
             >
               Je suis {activePlayer.name}, commencer mon tour
             </button>
@@ -785,18 +785,18 @@ export default function App() {
       {canLocalInteract &&
         gameState.phase === 'ARRIVED_LOCATION_CHOICE' &&
         gameState.activeWitnessId && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4">
-            <div className="max-w-md w-full rounded-2xl border border-amber-400/45 bg-[#171C2E] p-6 space-y-4 shadow-2xl">
-              <div className="text-xs text-amber-300">
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A0B08]/75 p-4">
+            <div className="max-w-md w-full rounded-2xl bd-panel border-amber-400/55 bg-[#291410] p-6 space-y-4">
+              <div className="text-xs font-bold text-amber-300">
                 Étape à {WITNESSES[gameState.activeWitnessId].locationName} ·{' '}
                 <span className="font-mono-nums">
                   {gameState.remainingSteps} pas restant{gameState.remainingSteps > 1 ? 's' : ''}
                 </span>
               </div>
-              <h2 className="font-display text-xl font-bold text-[#F5ECD7]">
+              <h2 className="font-display text-xl font-bold text-[#FFF3D6]">
                 Interroger {WITNESSES[gameState.activeWitnessId].witnessName} ?
               </h2>
-              <p className="text-sm text-slate-300">
+              <p className="text-sm text-amber-100/85">
                 Conformément à la règle, vous pouvez vous arrêter dès maintenant pour
                 interroger ce témoin, ou traverser le lieu et poursuivre votre route.
               </p>
@@ -804,14 +804,14 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => dispatchResolveLocation(true)}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white text-sm font-semibold cursor-pointer"
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/40 text-white text-sm font-bold cursor-pointer"
                 >
                   S’arrêter & Interroger
                 </button>
                 <button
                   type="button"
                   onClick={() => dispatchResolveLocation(false)}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-sm font-semibold cursor-pointer"
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#4B2318] hover:bg-[#5E2C1E] border border-amber-400/35 text-[#FFF3D6] text-sm font-bold cursor-pointer"
                 >
                   Traverser ({gameState.remainingSteps} pas)
                 </button>
@@ -824,22 +824,24 @@ export default function App() {
       {canLocalInteract &&
         gameState.phase === 'INDIC_CARD_MODAL' &&
         gameState.activeIndicCard && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
-            <div className="max-w-md w-full rounded-2xl border-2 border-red-500/70 bg-[#1B1316] p-6 space-y-4 shadow-2xl text-center">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-red-400">
-                <Sparkles className="w-4 h-4" />
-                <span>CARTE INDIC (CARREAU ROUGE)</span>
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A0B08]/80 p-4">
+            <div className="max-w-md w-full rounded-2xl bd-panel border-red-400/80 bg-[#3B1312] p-4 shadow-2xl text-center space-y-4">
+              <div className="bd-paper rounded-xl p-6 space-y-3">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#D93829] text-white text-xs font-bold tracking-wide">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>CARTE INDIC · CARREAU ROUGE</span>
+                </div>
+                <h2 className="font-display text-2xl font-bold text-[#4A180E]">
+                  {gameState.activeIndicCard.title}
+                </h2>
+                <p className="text-sm font-semibold text-[#5C2A1A] leading-relaxed">
+                  {gameState.activeIndicCard.description}
+                </p>
               </div>
-              <h2 className="font-display text-2xl font-bold text-[#F5ECD7]">
-                {gameState.activeIndicCard.title}
-              </h2>
-              <p className="text-sm text-slate-200 leading-relaxed">
-                {gameState.activeIndicCard.description}
-              </p>
               <button
                 type="button"
                 onClick={dispatchResolveIndic}
-                className="w-full py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white font-semibold text-sm cursor-pointer"
+                className="w-full py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/45 text-white font-bold text-sm cursor-pointer shadow-lg"
               >
                 Appliquer la carte Indic
               </button>
@@ -849,12 +851,12 @@ export default function App() {
 
       {/* CONFIRM DRAGON ACCUSATION DIALOG */}
       {confirmDragonAccuseNode && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
-          <div className="max-w-sm w-full rounded-2xl border border-red-400/50 bg-[#171C2E] p-6 space-y-4 shadow-2xl">
-            <h3 className="font-display text-xl font-bold text-[#F5ECD7]">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A0B08]/80 p-4">
+          <div className="max-w-sm w-full rounded-2xl bd-panel border-red-400/60 bg-[#291410] p-6 space-y-4">
+            <h3 className="font-display text-xl font-bold text-[#FFF3D6]">
               Tenter l’accusation finale ?
             </h3>
-            <p className="text-sm text-slate-300">
+            <p className="text-sm text-amber-100/85">
               Vous entrez sur un Dragon chinois pour dénoncer le coupable. Si vous vous
               trompez de suspect ou de Dragon, vous serez éliminé de la partie !
             </p>
@@ -862,14 +864,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => dispatchConfirmDragonAccuse(confirmDragonAccuseNode)}
-                className="flex-1 py-2.5 rounded-lg bg-[#D93829] hover:bg-[#B91C1C] text-white text-sm font-semibold cursor-pointer"
+                className="flex-1 py-2.5 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white text-sm font-bold cursor-pointer"
               >
                 Accuser ici
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDragonAccuseNode(null)}
-                className="flex-1 py-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-sm font-semibold cursor-pointer"
+                className="flex-1 py-2.5 rounded-xl bg-[#4B2318] hover:bg-[#5E2C1E] border border-amber-400/30 text-[#FFF3D6] text-sm font-bold cursor-pointer"
               >
                 Annuler
               </button>
@@ -939,22 +941,22 @@ export default function App() {
 
       {/* QUICK RULES MODAL */}
       {rulesOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="max-w-xl w-full rounded-2xl border border-amber-400/35 bg-[#171C2E] p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A0B08]/85 p-4">
+          <div className="max-w-xl w-full rounded-2xl bd-panel border-amber-400/50 bg-[#291410] p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-2xl font-bold text-[#F5ECD7] flex items-center gap-2">
+              <h2 className="font-display text-2xl font-bold text-[#FFF3D6] flex items-center gap-2">
                 <Compass className="w-5 h-5 text-amber-400" />
                 <span>Règles de Pékin</span>
               </h2>
               <button
                 type="button"
                 onClick={() => setRulesOpen(false)}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg text-amber-200/80 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <ul className="space-y-2 text-sm text-slate-200 list-disc pl-5">
+            <ul className="space-y-2 text-sm text-amber-100/90 list-disc pl-5">
               <li>
                 <strong>Déplacement en pousse-pousse</strong> : Lancez le dé et choisissez
                 votre direction à chaque carrefour (sans demi-tour dans le même tour).
@@ -982,15 +984,15 @@ export default function App() {
 
       {/* GAME OVER SUMMARY MODAL */}
       {gameState.phase === 'GAME_OVER' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0E18]/90 p-4">
-          <div className="max-w-lg w-full rounded-2xl border border-amber-400/45 bg-[#171C2E] p-6 space-y-5 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A0B08]/92 p-4">
+          <div className="max-w-lg w-full rounded-2xl bd-panel border-amber-400/60 bg-[#291410] p-6 space-y-5">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-amber-500/20 border-2 border-amber-400/60 flex items-center justify-center">
                 <Trophy className="w-6 h-6 text-amber-300" />
               </div>
               <div>
-                <div className="text-xs text-amber-300">Fin de l’Enquête</div>
-                <h2 className="font-display text-2xl font-bold text-[#F5ECD7]">
+                <div className="text-xs font-bold text-amber-300">Fin de l’Enquête</div>
+                <h2 className="font-display text-2xl font-bold text-[#FFF3D6]">
                   {gameState.winnerId
                     ? `${
                         gameState.players.find((p) => p.id === gameState.winnerId)
@@ -1009,16 +1011,16 @@ export default function App() {
               )!;
               const dragon = DRAGON_INFO[gameState.mystery.hidingDragon];
               return (
-                <div className="flex items-center gap-4 p-4 rounded-xl bg-[#111524] border border-white/10">
+                <div className="flex items-center gap-4 p-4 rounded-xl bd-paper">
                   <SuspectPortrait suspect={culprit} size="md" />
                   <div className="space-y-1">
-                    <div className="text-xs text-amber-300">
+                    <div className="text-xs font-bold text-[#B91C1C]">
                       Le véritable coupable était :
                     </div>
-                    <div className="font-display text-lg font-bold text-[#F5ECD7]">
+                    <div className="font-display text-lg font-bold text-[#3A1810]">
                       N°{culprit.id} · {culprit.name}
                     </div>
-                    <div className="text-xs text-slate-300">
+                    <div className="text-xs font-semibold text-[#6D3219]">
                       Caché sous le <strong>{dragon.name}</strong> · Menteurs :{' '}
                       {gameState.mystery.liarIds
                         .map((id) => WITNESSES[id].witnessName)
@@ -1034,7 +1036,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleStartLocalGame}
-                  className="flex-1 py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white font-semibold text-sm cursor-pointer"
+                  className="flex-1 py-3 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/45 text-white font-bold text-sm cursor-pointer"
                 >
                   Rejouer cette énigme
                 </button>
@@ -1045,7 +1047,7 @@ export default function App() {
                   setGameState(null);
                   setDrawerOpen(false);
                 }}
-                className="flex-1 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-[#F5ECD7] font-semibold text-sm cursor-pointer"
+                className="flex-1 py-3 rounded-xl bg-[#4B2318] hover:bg-[#5E2C1E] border border-amber-400/35 text-[#FFF3D6] font-bold text-sm cursor-pointer"
               >
                 Choisir une autre énigme
               </button>

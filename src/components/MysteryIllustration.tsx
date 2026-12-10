@@ -22,7 +22,7 @@ export const MysteryIllustration: React.FC<MysteryIllustrationProps> = ({
 
   if (mystery.imagePath && !imgFailed) {
     return (
-      <div className={`relative overflow-hidden rounded-xl border border-amber-400/30 bg-[#121624] ${className}`}>
+      <div className={`relative overflow-hidden rounded-xl border-2 border-amber-400/40 bg-[#291410] ${className}`}>
         <img
           src={mystery.imagePath}
           alt={mystery.title}

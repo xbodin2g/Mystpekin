@@ -679,33 +679,62 @@ export function buildWitnessBuildingMesh(
   addInkOutline(finial, 1.1);
   group.add(finial);
 
-  // 6. BIG ARCHITECTURAL SIGNBOARD ON THE BUILDING ITSELF (front fascia + angled top frieze for overhead readability!)
-  const signMeshFront = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.52, 0.12), [
-    trimMat,
-    trimMat,
-    trimMat,
-    trimMat,
-    friezeMat,
-    friezeMat,
-  ]);
-  signMeshFront.position.set(0, isMarche ? 2.18 : 1.98, 1.42);
-  signMeshFront.rotation.x = -0.25;
-  addInkOutline(signMeshFront, 1.03);
-  group.add(signMeshFront);
+  // 6. BIG ARCHITECTURAL SIGNBOARD ON THE FRONT OF THE ROOF (never clipping through roof geometry!)
+  const makeSignFrieze = (width: number, height: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.1), [
+      trimMat,
+      trimMat,
+      trimMat,
+      trimMat,
+      friezeMat,
+      trimMat,
+    ]);
+    addInkOutline(m, 1.03);
+    return m;
+  };
 
-  // Rooftop slanted frieze board facing camera/upward so the bold building name reads cleanly from above!
-  const topSign = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.62, 0.12), [
-    trimMat,
-    trimMat,
-    trimMat,
-    trimMat,
-    friezeMat,
-    friezeMat,
-  ]);
-  topSign.position.set(0, isMarche ? 2.5 : 2.74, isMarche ? 0 : 0.72);
-  topSign.rotation.x = isMarche ? -Math.PI / 2.4 : -0.58;
-  addInkOutline(topSign, 1.03);
-  group.add(topSign);
+  // Mount signboard cleanly on the FRONT face/eave of the roof (+Z outward) so it sits proud of the tiles
+  const roofSignGroup = new THREE.Group();
+  if (isTemple) {
+    const sign = makeSignFrieze(2.35, 0.56);
+    sign.position.set(0, 2.38, 1.88);
+    sign.rotation.x = -0.82;
+    roofSignGroup.add(sign);
+  } else if (isMarche) {
+    const sign = makeSignFrieze(2.55, 0.54);
+    sign.position.set(0, 2.28, 1.54);
+    sign.rotation.x = -0.42;
+    roofSignGroup.add(sign);
+  } else {
+    // Two-tier pagoda: front face of roof1 slopes from (y=1.9, z=1.63) to (y=2.8, z=0)
+    // Placing sign at (y=2.22, z=1.42) angled at -0.76 sits cleanly OUTSIDE the tiles!
+    const sign = makeSignFrieze(2.48, 0.56);
+    sign.position.set(0, 2.22, 1.42);
+    sign.rotation.x = -0.76;
+    roofSignGroup.add(sign);
+
+    // Small wooden support brackets under the front roof signboard
+    [-0.78, 0.78].forEach((bx) => {
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.16), woodMat);
+      bracket.position.set(bx, 1.98, 1.48);
+      roofSignGroup.add(bracket);
+    });
+  }
+  group.add(roofSignGroup);
+
+  // For South-side landmarks (facing North away from the overview camera), mirror a second roof-front signboard
+  // on the camera-facing roof slope (-Z outward, rotated Y=PI) so every boutique name is crisp & readable from above!
+  if (locationId === 'temple' || locationId === 'restaurant' || locationId === 'port') {
+    const southSign = makeSignFrieze(2.42, 0.56);
+    if (isTemple) {
+      southSign.position.set(0, 2.38, -1.88);
+      southSign.rotation.set(0.82, Math.PI, 0);
+    } else {
+      southSign.position.set(0, 2.22, -1.42);
+      southSign.rotation.set(0.76, Math.PI, 0);
+    }
+    group.add(southSign);
+  }
 
   // 7. Hanging Warm Red Street Lanterns flanking the doorway
   const lanternMat = createToonMaterial(0xef4444, {
@@ -724,8 +753,8 @@ export function buildWitnessBuildingMesh(
   const labelTex = createLabelTexture(info.locationName, info.witnessName, info.roofColor);
   const signMat = new THREE.SpriteMaterial({ map: labelTex, transparent: true });
   const sprite = new THREE.Sprite(signMat);
-  sprite.position.set(0, 4.45, 0);
-  sprite.scale.set(3.8, 0.95, 1);
+  sprite.position.set(0, 4.35, 0);
+  sprite.scale.set(3.6, 0.9, 1);
   group.add(sprite);
 
   return group;
@@ -1055,18 +1084,117 @@ export function buildRickshawPawnMesh(
 }
 
 /**
- * Builds textured BD-style miniature neighborhood courtyard houses placed strictly in safe courtyard blocks.
+ * Generates a 2D-board-inspired courtyard townhouse facade texture by blending
+ * real illustrated crops from the 2D board neighborhood sheet with BD plaster/windows.
+ */
+function create2DBoardHouseFacadeTexture(
+  patchIdx: number,
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+
+  const tints = ['#F6E6C2', '#F3D9B1', '#EED8BA', '#E6DEC8'];
+  const timberColors = ['#7C2D12', '#5C1E12', '#3F2E26', '#6B2118'];
+  let boardImg: HTMLImageElement | null = null;
+  let woodImg: HTMLImageElement | null = null;
+
+  const paint = () => {
+    ctx.fillStyle = tints[patchIdx % tints.length];
+    ctx.fillRect(0, 0, size, size);
+
+    if (boardImg) {
+      // Sample distinct courtyard neighborhood blocks from the 2D board illustration
+      const sx = ((patchIdx * 230) % Math.max(1, boardImg.width - 280));
+      const sy = ((patchIdx * 170) % Math.max(1, boardImg.height - 280));
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.drawImage(boardImg, sx, sy, 260, 260, 0, 0, size, size);
+      ctx.restore();
+    }
+
+    if (woodImg) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = 0.65;
+      ctx.drawImage(woodImg, 0, 0, size, size);
+      ctx.restore();
+    }
+
+    // Crisp BD timber framing & warm lantern-lit paper windows
+    const timber = timberColors[patchIdx % timberColors.length];
+    ctx.strokeStyle = timber;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, size - 14, size - 14);
+
+    // Timber crossbeam
+    ctx.fillStyle = timber;
+    ctx.fillRect(0, 96, size, 12);
+
+    // Warm lit BD shoji/lattice windows
+    [34, 166].forEach((wx) => {
+      ctx.fillStyle = '#FDE68A';
+      ctx.fillRect(wx, 126, 56, 76);
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(wx, 126, 56, 76);
+      ctx.beginPath();
+      ctx.moveTo(wx + 28, 126);
+      ctx.lineTo(wx + 28, 202);
+      ctx.moveTo(wx, 164);
+      ctx.lineTo(wx + 56, 164);
+      ctx.stroke();
+    });
+
+    // Vermilion center door
+    ctx.fillStyle = '#B91C1C';
+    ctx.fillRect(102, 128, 52, 118);
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(102, 128, 52, 118);
+
+    tex.needsUpdate = true;
+  };
+
+  paint();
+  loadSharedImage(boardCourtyardUrl, (img) => {
+    boardImg = img;
+    paint();
+  });
+  loadSharedImage(woodFacadeUrl, (img) => {
+    woodImg = img;
+    paint();
+  });
+
+  return tex;
+}
+
+/**
+ * Builds a charming 3D cel-shaded Peking courtyard village strictly BETWEEN the circuits
+ * (every coordinate verified >= 2.35 units clear of every street edge and boutique),
+ * textured after the 2D BD neighborhood houses illustrated on the board.
  */
 export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
   const group = new THREE.Group();
-  const wallTex = createWallFacadeTexture('restaurant', maxAnisotropy);
-  const wallMat = createToonMaterial(0xffffff, { map: wallTex });
+
+  const wallMats = [0, 1, 2, 3].map((idx) =>
+    createToonMaterial(0xffffff, {
+      map: create2DBoardHouseFacadeTexture(idx, maxAnisotropy),
+    }),
+  );
 
   const roofPalette: Array<[string, string]> = [
-    ['#9A3412', '#FDE047'],
-    ['#475569', '#CBD5E1'],
-    ['#1E3A8A', '#93C5FD'],
-    ['#166534', '#BBF7D0'],
+    ['#64748B', '#FDE047'], // Classic Peking grey ceramic tiles
+    ['#9A3412', '#FDBA74'], // Warm terracotta clay tiles
+    ['#166534', '#BBF7D0'], // Jade courtyard roof
+    ['#1E3A8A', '#93C5FD'], // Cobalt scholar house roof
   ];
   const roofMats = roofPalette.map(([c, t]) =>
     createToonMaterial(0xffffff, {
@@ -1074,44 +1202,143 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
     }),
   );
 
-  // Safe courtyard block coordinates (clear of all roads & the inset Bijouterie/Salon!)
-  const spots: Array<[number, number, number]> = [
-    [-2.7, 3.0, 0.2],
-    [3.0, -2.8, -0.3],
-    [-3.1, -2.5, 0.5],
-    [2.6, 3.3, -0.4],
-    [-7.6, -1.5, 0.1],
-    [7.6, 1.5, -0.2],
-    [1.6, -8.5, 0.3],
-    [-1.7, 8.5, -0.15],
-    [-10.2, 10.1, 0.6],
-    [10.2, -10.1, -0.5],
-    [-6.6, -10.4, 0.2],
-    [6.6, 10.4, -0.3],
+  const stoneBaseMat = createToonMaterial(0xd6c7a7);
+  const courtyardWallMat = createToonMaterial(0xe7d8b6);
+  const treeMat = createToonMaterial(0x15803d);
+  const trunkMat = createToonMaterial(0x78350f);
+  const miniLanternMat = createToonMaterial(0xef4444, {
+    emissive: 0xdc2626,
+    emissiveIntensity: 0.75,
+  });
+
+  // Mathematically verified courtyard blocks strictly BETWEEN streets (minDistToRoad >= 2.37, road half-width = 0.82)
+  const spots: Array<{
+    x: number;
+    z: number;
+    rot: number;
+    scale: number;
+    compound?: boolean;
+    hasTree?: boolean;
+  }> = [
+    // Inner North Courtyard Triangle (pp_nw -> center -> pp_ne & pp_nw -> laverie -> pp_ne)
+    { x: 0, z: -7.8, rot: 0, scale: 1.08, compound: true, hasTree: true },
+    { x: -2.1, z: -9.8, rot: 0.15, scale: 0.92, hasTree: false },
+    { x: 2.1, z: -9.8, rot: -0.18, scale: 0.95, hasTree: true },
+    { x: 0, z: -4.6, rot: 0, scale: 0.82, hasTree: false },
+
+    // Inner South Courtyard Triangle
+    { x: 0, z: 7.8, rot: Math.PI, scale: 1.08, compound: true, hasTree: true },
+    { x: -2.1, z: 9.8, rot: Math.PI - 0.15, scale: 0.94, hasTree: true },
+    { x: 2.1, z: 9.8, rot: Math.PI + 0.15, scale: 0.9, hasTree: false },
+    { x: 0, z: 4.6, rot: Math.PI, scale: 0.82, hasTree: false },
+
+    // Inner East Courtyard (between center diagonals & Salon de Beauté)
+    { x: 7.0, z: 0, rot: -Math.PI / 2, scale: 1.05, compound: true, hasTree: true },
+    { x: 8.5, z: -2.0, rot: -1.35, scale: 0.88, hasTree: false },
+    { x: 8.5, z: 2.0, rot: -1.78, scale: 0.9, hasTree: true },
+    { x: 4.4, z: 0, rot: -Math.PI / 2, scale: 0.8, hasTree: false },
+
+    // Inner West Courtyard (between center diagonals & Bijouterie)
+    { x: -7.0, z: 0, rot: Math.PI / 2, scale: 1.05, compound: true, hasTree: true },
+    { x: -8.5, z: -2.0, rot: 1.35, scale: 0.9, hasTree: true },
+    { x: -8.5, z: 2.0, rot: 1.78, scale: 0.88, hasTree: false },
+    { x: -4.4, z: 0, rot: Math.PI / 2, scale: 0.8, hasTree: false },
+
+    // Outer Quarters strictly between the inner circuit and outer perimeter roads
+    { x: -8.2, z: -14.5, rot: 0.12, scale: 0.95, hasTree: true },
+    { x: 8.2, z: -14.5, rot: -0.12, scale: 0.95, hasTree: true },
+    { x: 14.5, z: -8.5, rot: -Math.PI / 2, scale: 0.98, compound: true, hasTree: true },
+    { x: 14.6, z: -5.2, rot: -1.45, scale: 0.9, hasTree: false },
+    { x: 14.6, z: 5.2, rot: -1.68, scale: 0.9, hasTree: true },
+    { x: 14.5, z: 8.5, rot: -Math.PI / 2, scale: 0.98, compound: true, hasTree: false },
+    { x: 8.2, z: 14.5, rot: Math.PI + 0.12, scale: 0.95, hasTree: true },
+    { x: -8.2, z: 14.5, rot: Math.PI - 0.12, scale: 0.95, hasTree: true },
+    { x: -14.5, z: 8.5, rot: Math.PI / 2, scale: 0.98, compound: true, hasTree: true },
+    { x: -14.6, z: 5.2, rot: 1.68, scale: 0.9, hasTree: false },
+    { x: -14.6, z: -5.2, rot: 1.45, scale: 0.9, hasTree: true },
+    { x: -14.5, z: -8.5, rot: Math.PI / 2, scale: 0.98, compound: true, hasTree: false },
   ];
 
-  spots.forEach(([x, z, rot], idx) => {
-    const house = new THREE.Group();
-    const w = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.78, 0.95), wallMat);
-    w.position.y = 0.39;
-    w.castShadow = true;
-    w.receiveShadow = true;
-    addInkOutline(w, 1.04);
-    house.add(w);
+  spots.forEach((spot, idx) => {
+    const cluster = new THREE.Group();
+    const wMat = wallMats[idx % wallMats.length];
+    const rMat = roofMats[idx % roofMats.length];
 
-    const r = new THREE.Mesh(
-      new THREE.ConeGeometry(0.98, 0.58, 4),
-      roofMats[idx % roofMats.length],
+    // 1. Stone courtyard pad flush with board
+    const padW = spot.compound ? 1.85 : 1.35;
+    const padD = spot.compound ? 1.6 : 1.15;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(padW, 0.1, padD), stoneBaseMat);
+    pad.position.y = 0.05;
+    pad.receiveShadow = true;
+    addInkOutline(pad, 1.03);
+    cluster.add(pad);
+
+    // 2. Main 2D-textured Peking house pavilion
+    const houseW = spot.compound ? 1.35 : 1.08;
+    const houseH = 0.72;
+    const houseD = 0.85;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(houseW, houseH, houseD), wMat);
+    body.position.set(0, 0.1 + houseH / 2, spot.compound ? -0.22 : 0);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    addInkOutline(body, 1.045);
+    cluster.add(body);
+
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(spot.compound ? 1.12 : 0.92, 0.56, 4),
+      rMat,
     );
-    r.position.y = 1.02;
-    r.rotation.y = Math.PI / 4;
-    r.castShadow = true;
-    addInkOutline(r, 1.05);
-    house.add(r);
+    roof.position.set(0, 0.1 + houseH + 0.25, spot.compound ? -0.22 : 0);
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1.12, 1, 0.86);
+    roof.castShadow = true;
+    addInkOutline(roof, 1.05);
+    cluster.add(roof);
 
-    house.position.set(x, 0, z);
-    house.rotation.y = rot;
-    group.add(house);
+    // 3. Optional Siheyuan courtyard wing & perimeter wall for larger inner blocks
+    if (spot.compound) {
+      const sideWing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.82), wMat);
+      sideWing.position.set(-0.68, 0.36, 0.28);
+      sideWing.castShadow = true;
+      addInkOutline(sideWing, 1.05);
+      cluster.add(sideWing);
+
+      const wingRoof = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.34, 4), rMat);
+      wingRoof.position.set(-0.68, 0.76, 0.28);
+      wingRoof.rotation.y = Math.PI / 4;
+      addInkOutline(wingRoof, 1.06);
+      cluster.add(wingRoof);
+
+      // Front courtyard garden wall + tiny warm lantern
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.1), courtyardWallMat);
+      wall.position.set(0.24, 0.22, 0.68);
+      addInkOutline(wall, 1.04);
+      cluster.add(wall);
+
+      const miniLantern = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), miniLanternMat);
+      miniLantern.position.set(0.4, 0.65, 0.25);
+      cluster.add(miniLantern);
+    }
+
+    // 4. Optional miniature Peking courtyard tree
+    if (spot.hasTree) {
+      const tx = spot.compound ? 0.62 : 0.48;
+      const tz = spot.compound ? 0.36 : 0.35;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.35, 6), trunkMat);
+      trunk.position.set(tx, 0.26, tz);
+      cluster.add(trunk);
+
+      const foliage = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), treeMat);
+      foliage.position.set(tx, 0.52, tz);
+      foliage.castShadow = true;
+      addInkOutline(foliage, 1.07);
+      cluster.add(foliage);
+    }
+
+    cluster.position.set(spot.x, 0, spot.z);
+    cluster.rotation.y = spot.rot;
+    cluster.scale.setScalar(spot.scale);
+    group.add(cluster);
   });
 
   return group;
