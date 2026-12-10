@@ -2,36 +2,74 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { BOARD_NODES, getStepOptions } from '../game/boardGraph.ts';
+import {
+  BOARD_NODES,
+  getReachableDestinations,
+} from '../game/boardGraph.ts';
 import { DRAGON_INFO } from '../game/constants.ts';
-import { getActivePlayer, getLegalDragonTargets, getReachableRickshawTargets } from '../game/engine.ts';
+import {
+  getActivePlayer,
+  getLegalDragonTargets,
+  getReachableRickshawTargets,
+} from '../game/engine.ts';
 import { DragonColor, GameState, LocationId } from '../game/types.ts';
 import { createToonMaterial } from './celMaterials.ts';
 import {
+  buildBoardLifeProps,
+  buildCherryBlossomTrees,
   buildChineseDragonMesh,
   buildMiniCityHouses,
   buildRickshawPawnMesh,
   buildWitnessBuildingMesh,
+  buildWoodenDieMesh,
   createBoardSurfaceTexture,
 } from './models.ts';
 
-export type CameraPreset = 'overview' | 'follow' | 'witness';
+export type CameraPreset = 'overview' | 'orbit' | 'zenith' | 'follow';
+export type LightingMode = 'twilight' | 'day';
 
 interface PekingBoardCanvasProps {
   gameState: GameState;
   cameraPreset: CameraPreset;
   cameraTrigger: number;
+  autoFollowCamera: boolean;
+  lightingMode: LightingMode;
   canLocalInteract: boolean;
-  onSelectNextNode: (nodeId: string) => void;
+  onRollDiceClick: () => void;
+  onSelectTargetNode: (nodeId: string) => void;
   onSelectAccuseDragon: (nodeId: string) => void;
   onSelectRickshawTarget: (nodeId: string) => void;
   onSelectDragonTarget: (nodeId: string) => void;
   onSelectDragonToMove: (dragon: DragonColor) => void;
 }
 
-const _vec3 = new THREE.Vector3();
 const _targetCamPos = new THREE.Vector3();
 const _targetControlsLook = new THREE.Vector3();
+const _tmpVecA = new THREE.Vector3();
+const _tmpVecB = new THREE.Vector3();
+const _petalDummy = new THREE.Object3D();
+const _colTwilightBg = new THREE.Color(0x121624);
+const _colDayBg = new THREE.Color(0x87bce8);
+const _colTwilightTerrain = new THREE.Color(0x192036);
+const _colDayTerrain = new THREE.Color(0x94c578);
+const _colHemiSkyTwilight = new THREE.Color(0xbcd0ff);
+const _colHemiSkyDay = new THREE.Color(0xf0f9ff);
+const _colHemiGroundTwilight = new THREE.Color(0x4b3528);
+const _colHemiGroundDay = new THREE.Color(0x7c5d3a);
+const _colKeyTwilight = new THREE.Color(0xffdfb0);
+const _colKeyDay = new THREE.Color(0xfff7e6);
+const _colRimTwilight = new THREE.Color(0x93c5fd);
+const _colRimDay = new THREE.Color(0xe0f2fe);
+
+// Exact YXZ Euler angles so face N points straight UP (+Y) on buildWoodenDieMesh
+const DIE_TOP_EULER: Record<number, [number, number]> = {
+  1: [0, 0], // +Y up
+  2: [-Math.PI / 2, 0], // +Z up
+  3: [0, Math.PI / 2], // +X up
+  4: [0, -Math.PI / 2], // -X up
+  5: [Math.PI / 2, 0], // -Z up
+  6: [Math.PI, 0], // -Y up
+};
 
 function detectSoftwareGl(): boolean {
   try {
@@ -51,8 +89,11 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   gameState,
   cameraPreset,
   cameraTrigger,
+  autoFollowCamera,
+  lightingMode,
   canLocalInteract,
-  onSelectNextNode,
+  onRollDiceClick,
+  onSelectTargetNode,
   onSelectAccuseDragon,
   onSelectRickshawTarget,
   onSelectDragonTarget,
@@ -61,13 +102,17 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef(gameState);
   const interactRef = useRef(canLocalInteract);
-  const presetRef = useRef<{ preset: CameraPreset; active: boolean }>({
+  const autoFollowRef = useRef(autoFollowCamera);
+  const lightingModeRef = useRef<LightingMode>(lightingMode);
+  const presetRef = useRef<{ preset: CameraPreset; active: boolean; forceSnap: boolean }>({
     preset: cameraPreset,
     active: true,
+    forceSnap: false,
   });
 
   const callbacksRef = useRef({
-    onSelectNextNode,
+    onRollDiceClick,
+    onSelectTargetNode,
     onSelectAccuseDragon,
     onSelectRickshawTarget,
     onSelectDragonTarget,
@@ -83,15 +128,28 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   }, [canLocalInteract]);
 
   useEffect(() => {
+    lightingModeRef.current = lightingMode;
+  }, [lightingMode]);
+
+  useEffect(() => {
+    autoFollowRef.current = autoFollowCamera;
+    if (autoFollowCamera) {
+      presetRef.current.active = true;
+    }
+  }, [autoFollowCamera]);
+
+  useEffect(() => {
     callbacksRef.current = {
-      onSelectNextNode,
+      onRollDiceClick,
+      onSelectTargetNode,
       onSelectAccuseDragon,
       onSelectRickshawTarget,
       onSelectDragonTarget,
       onSelectDragonToMove,
     };
   }, [
-    onSelectNextNode,
+    onRollDiceClick,
+    onSelectTargetNode,
     onSelectAccuseDragon,
     onSelectRickshawTarget,
     onSelectDragonTarget,
@@ -99,7 +157,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   ]);
 
   useEffect(() => {
-    presetRef.current = { preset: cameraPreset, active: true };
+    presetRef.current = { preset: cameraPreset, active: true, forceSnap: true };
   }, [cameraPreset, cameraTrigger]);
 
   useEffect(() => {
@@ -112,10 +170,10 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x121624);
-    scene.fog = new THREE.FogExp2(0x121624, 0.0115);
+    scene.fog = new THREE.FogExp2(0x121624, 0.011);
 
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.5, 160);
-    camera.position.set(0, 26, 26);
+    const camera = new THREE.PerspectiveCamera(44, width / height, 0.5, 175);
+    camera.position.set(0, 26, 25);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
@@ -140,14 +198,16 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.07;
-    controls.minDistance = 12;
-    controls.maxDistance = 46;
-    controls.maxPolarAngle = Math.PI / 2.25;
-    controls.minPolarAngle = 0.28;
+    controls.enablePan = true;
+    controls.minDistance = 8;
+    controls.maxDistance = 56;
+    controls.maxPolarAngle = Math.PI / 2.2;
+    controls.minPolarAngle = 0.04;
     controls.target.set(0, 0, 0);
 
     controls.addEventListener('start', () => {
       presetRef.current.active = false;
+      presetRef.current.forceSnap = false;
     });
 
     // Warm Twilight Peking 3-point lighting so BD gouache textures & ink lines pop vibrantly
@@ -174,7 +234,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
 
     // Outer twilight terrace extending seamlessly into fog
     const outerTerrain = new THREE.Mesh(
-      new THREE.CylinderGeometry(80, 80, 0.6, 36),
+      new THREE.CylinderGeometry(84, 84, 0.6, 36),
       createToonMaterial(0x192036),
     );
     outerTerrain.position.y = -0.65;
@@ -198,12 +258,23 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     boardMesh.receiveShadow = true;
     scene.add(boardMesh);
 
-    // Mini neighborhood courtyard houses
+    // Mini neighborhood courtyard houses, cherry blossoms, sampan & street lanterns
     const cityHouses = buildMiniCityHouses(maxAniso);
     scene.add(cityHouses);
 
-    // 8 Witness Locations
-    // Bijouterie & Salon de Beauté sit INSET between their inner entrance node (±11.8) and the outer road (±18.2)
+    const cherryTrees = buildCherryBlossomTrees();
+    scene.add(cherryTrees);
+
+    const lifeProps = buildBoardLifeProps();
+    scene.add(lifeProps.root);
+
+    // Interactive Node Hit Pads & Glowing Destination Halos
+    const clickableTargets: THREE.Object3D[] = [];
+    const nodeRings = new Map<string, THREE.Mesh>();
+    const nodeInnerRings = new Map<string, THREE.Mesh>();
+    const witnessBuildings: THREE.Group[] = [];
+
+    // 8 Witness Locations (clickable directly on building facade/roof too!)
     const locationIds: LocationId[] = [
       'palais_jade',
       'laverie',
@@ -227,19 +298,27 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         const offsetZ = (node.z / len) * 2.65;
         building.position.set(node.x + offsetX, 0, node.z + offsetZ);
       }
-      // Face toward center of Peking
       building.lookAt(0, 0, 0);
+      building.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          child.layers.enable(1);
+          child.userData = { clickKind: 'node', nodeId: locId };
+          clickableTargets.push(child);
+        }
+      });
       scene.add(building);
+      witnessBuildings.push(building);
     });
-
-    // Interactive Node Hit Pads & Highlight Rings (transparent pads let the painted BD board tiles shine!)
-    const clickableTargets: THREE.Object3D[] = [];
-    const nodeRings = new Map<string, THREE.Mesh>();
 
     const hitPadMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.06,
+      opacity: 0.05,
+      depthWrite: false,
+    });
+    const generousHitMat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
       depthWrite: false,
     });
     const locPadMat = createToonMaterial(0xfacc15, {
@@ -254,16 +333,16 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       let padGeo: THREE.BufferGeometry;
       let padMat: THREE.Material = hitPadMat;
       if (node.type === 'diamond') {
-        padGeo = new THREE.CylinderGeometry(0.7, 0.75, 0.06, 4);
+        padGeo = new THREE.CylinderGeometry(0.75, 0.8, 0.06, 4);
       } else if (node.type === 'rickshaw') {
-        padGeo = new THREE.CylinderGeometry(0.92, 0.96, 0.06, 16);
+        padGeo = new THREE.CylinderGeometry(0.96, 1.0, 0.06, 16);
       } else if (node.type === 'location') {
-        padGeo = new THREE.CylinderGeometry(0.88, 0.94, 0.09, 16);
+        padGeo = new THREE.CylinderGeometry(0.95, 1.02, 0.1, 16);
         padMat = locPadMat;
       } else if (node.type === 'center') {
         padGeo = new THREE.CylinderGeometry(1.75, 1.8, 0.06, 24);
       } else {
-        padGeo = new THREE.CylinderGeometry(0.62, 0.66, 0.05, 14);
+        padGeo = new THREE.CylinderGeometry(0.72, 0.76, 0.05, 14);
       }
 
       const pad = new THREE.Mesh(padGeo, padMat);
@@ -274,9 +353,20 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       tileGroup.add(pad);
       clickableTargets.push(pad);
 
-      // Highlight ring for valid choices
+      // Wide invisible collider spanning the full outer halo so angled clicks never miss
+      const hitCylinder = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.28, 1.28, 0.26, 16),
+        generousHitMat,
+      );
+      hitCylinder.position.y = 0.08;
+      hitCylinder.userData = { clickKind: 'node', nodeId: node.id };
+      hitCylinder.layers.enable(1);
+      tileGroup.add(hitCylinder);
+      clickableTargets.push(hitCylinder);
+
+      // Outer Destination Halo
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.75, 1.05, 24),
+        new THREE.RingGeometry(0.78, 1.18, 28),
         new THREE.MeshBasicMaterial({
           color: 0xfacc15,
           side: THREE.DoubleSide,
@@ -290,44 +380,51 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       tileGroup.add(ring);
       nodeRings.set(node.id, ring);
 
+      // Inner crisp disc glow so destinations pop vibrantly
+      const innerRing = new THREE.Mesh(
+        new THREE.CircleGeometry(0.74, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.24,
+        }),
+      );
+      innerRing.rotation.x = -Math.PI / 2;
+      innerRing.position.y = 0.075;
+      innerRing.visible = false;
+      tileGroup.add(innerRing);
+      nodeInnerRings.set(node.id, innerRing);
+
       scene.add(tileGroup);
     });
 
-    // Direction Arrow Indicators (up to 6 reusable 3D arrows shown at intersections!)
-    const arrowPool: THREE.Group[] = [];
-    const arrowShape = new THREE.Shape();
-    arrowShape.moveTo(0, 0.6);
-    arrowShape.lineTo(-0.42, -0.15);
-    arrowShape.lineTo(-0.18, -0.15);
-    arrowShape.lineTo(-0.18, -0.55);
-    arrowShape.lineTo(0.18, -0.55);
-    arrowShape.lineTo(0.18, -0.15);
-    arrowShape.lineTo(0.42, -0.15);
-    arrowShape.closePath();
-
-    const arrowGeo = new THREE.ExtrudeGeometry(arrowShape, {
-      depth: 0.14,
-      bevelEnabled: true,
-      bevelThickness: 0.04,
-      bevelSize: 0.04,
-      bevelSegments: 2,
+    // 3D Carved Wooden Die floating over Place Centrale
+    const woodenDie = buildWoodenDieMesh(maxAniso);
+    woodenDie.rotation.order = 'YXZ';
+    woodenDie.position.set(0, 3.05, 0);
+    woodenDie.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        child.layers.enable(1);
+        child.userData = { clickKind: 'die' };
+        clickableTargets.push(child);
+      }
     });
-    arrowGeo.rotateX(-Math.PI / 2);
+    scene.add(woodenDie);
 
-    for (let i = 0; i < 6; i++) {
-      const arrowGroup = new THREE.Group();
-      const mat = createToonMaterial(0xfacc15, {
-        emissive: 0xeab308,
-        emissiveIntensity: 0.5,
-      });
-      const mesh = new THREE.Mesh(arrowGeo, mat);
-      mesh.layers.enable(1);
-      arrowGroup.add(mesh);
-      arrowGroup.visible = false;
-      scene.add(arrowGroup);
-      arrowPool.push(arrowGroup);
-      clickableTargets.push(mesh);
-    }
+    // Subtle glowing ring below the die when ready to roll
+    const dieShadowRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1.12, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.45,
+      }),
+    );
+    dieShadowRing.rotation.x = -Math.PI / 2;
+    dieShadowRing.position.set(0, 0.08, 0);
+    scene.add(dieShadowRing);
 
     // 4 Chinese Dragons
     const dragonMeshes = new Map<DragonColor, THREE.Group>();
@@ -348,16 +445,18 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       dragonTargetPos.set(color, new THREE.Vector3(startNode.x, 0.04, startNode.z));
     });
 
-    // Rickshaw Player Pawns
+    // Rickshaw Player Pawns + Waypoint Movement Queues
     const pawnMeshes = new Map<string, THREE.Group>();
-    const pawnLastPos = new Map<string, THREE.Vector3>();
+    const pawnWaypointQueues = new Map<string, string[]>();
+    let lastHandledMoveSeq = stateRef.current.lastMovePath?.seq ?? 0;
+
     stateRef.current.players.forEach((p) => {
       const pawn = buildRickshawPawnMesh(p.colorHex, p.accentHex);
       const n = BOARD_NODES[p.nodeId];
       pawn.position.set(n.x, 0.05, n.z);
       scene.add(pawn);
       pawnMeshes.set(p.id, pawn);
-      pawnLastPos.set(p.id, new THREE.Vector3(n.x, 0.05, n.z));
+      pawnWaypointQueues.set(p.id, []);
     });
 
     if (!isSoftwareGl) {
@@ -371,6 +470,15 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     let pointerDownPos = { x: 0, y: 0 };
     let hoveredTarget: THREE.Object3D | null = null;
     let lastMoveCheck = 0;
+
+    const isVisibleChain = (obj: THREE.Object3D): boolean => {
+      let curr: THREE.Object3D | null = obj;
+      while (curr) {
+        if (!curr.visible) return false;
+        curr = curr.parent;
+      }
+      return true;
+    };
 
     const getCanvasPointer = (e: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -392,29 +500,31 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       }
       getCanvasPointer(e);
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(clickableTargets, false);
+      const hits = raycaster
+        .intersectObjects(clickableTargets, false)
+        .filter((h) => isVisibleChain(h.object));
       hoveredTarget = hits.length > 0 ? hits[0].object : null;
 
       const st = stateRef.current;
       let pointerAction = false;
       if (hoveredTarget) {
         const ud = hoveredTarget.userData;
-        if (st.phase === 'CHOOSING_PATH') {
+        if (ud.clickKind === 'die' && st.phase === 'ROLL_DICE') {
+          pointerAction = true;
+        } else if (st.phase === 'CHOOSING_PATH') {
           const active = getActivePlayer(st);
-          const { openNeighbors, dragonNeighbors } = getStepOptions(
+          const reachable = getReachableDestinations(
             active.nodeId,
             active.previousNodeId,
+            st.remainingSteps,
             st.dragons,
           );
-          if (ud.clickKind === 'arrow' && openNeighbors.includes(ud.nodeId)) {
-            pointerAction = true;
-          } else if (ud.clickKind === 'node' && openNeighbors.includes(ud.nodeId)) {
-            pointerAction = true;
-          } else if (
-            ud.clickKind === 'dragon' &&
-            dragonNeighbors.some((d) => d.dragon === ud.dragonColor)
-          ) {
-            pointerAction = true;
+          if (ud.clickKind === 'node') {
+            pointerAction = reachable.some((r) => r.nodeId === ud.nodeId);
+          } else if (ud.clickKind === 'dragon') {
+            pointerAction = reachable.some(
+              (r) => r.kind === 'dragon' && r.dragon === ud.dragonColor,
+            );
           }
         } else if (st.phase === 'PICK_RICKSHAW_TARGET' && ud.clickKind === 'node') {
           pointerAction = getReachableRickshawTargets(st).includes(ud.nodeId);
@@ -435,30 +545,44 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         e.clientX - pointerDownPos.x,
         e.clientY - pointerDownPos.y,
       );
-      if (moved > 8 || !interactRef.current) return;
+      if (moved > 14 || !interactRef.current) return;
 
       getCanvasPointer(e);
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(clickableTargets, false);
+      const hits = raycaster
+        .intersectObjects(clickableTargets, false)
+        .filter((h) => isVisibleChain(h.object));
       if (hits.length === 0) return;
 
       const ud = hits[0].object.userData;
       const st = stateRef.current;
 
+      if (ud.clickKind === 'die' && st.phase === 'ROLL_DICE') {
+        callbacksRef.current.onRollDiceClick();
+        return;
+      }
+
       if (st.phase === 'CHOOSING_PATH') {
         const active = getActivePlayer(st);
-        const { openNeighbors, dragonNeighbors } = getStepOptions(
+        const reachable = getReachableDestinations(
           active.nodeId,
           active.previousNodeId,
+          st.remainingSteps,
           st.dragons,
         );
-        if (
-          (ud.clickKind === 'arrow' || ud.clickKind === 'node') &&
-          openNeighbors.includes(ud.nodeId)
-        ) {
-          callbacksRef.current.onSelectNextNode(ud.nodeId);
+        if (ud.clickKind === 'node') {
+          const match = reachable.find((r) => r.nodeId === ud.nodeId);
+          if (match) {
+            if (match.kind === 'dragon') {
+              callbacksRef.current.onSelectAccuseDragon(match.nodeId);
+            } else {
+              callbacksRef.current.onSelectTargetNode(match.nodeId);
+            }
+          }
         } else if (ud.clickKind === 'dragon') {
-          const match = dragonNeighbors.find((d) => d.dragon === ud.dragonColor);
+          const match = reachable.find(
+            (r) => r.kind === 'dragon' && r.dragon === ud.dragonColor,
+          );
           if (match) {
             callbacksRef.current.onSelectAccuseDragon(match.nodeId);
           }
@@ -495,16 +619,21 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     };
     window.addEventListener('resize', handleResize);
 
-    // WebGL context loss safety
     const onContextLost = (e: Event) => {
       e.preventDefault();
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
-    // Animation loop
+    // Animation tracking state
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
+    let lastTurnTrackKey = `${stateRef.current.currentPlayerIndex}:${getActivePlayer(stateRef.current).nodeId}:${stateRef.current.phase}`;
+    let lastDiceRollKey = `${stateRef.current.turnNumber}:${stateRef.current.currentPlayerIndex}:${stateRef.current.diceValue ?? 'null'}`;
+    let dieTumbleTimer = 0;
+    let dieRevealTimer = 0;
+    let wasDieVisible = true;
+    let twilightFactor = lightingModeRef.current === 'twilight' ? 1 : 0;
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -533,63 +662,189 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       const st = stateRef.current;
       const activePlayer = getActivePlayer(st);
 
-      // 1. Update node highlights & directional 3D arrows
+      // Enqueue waypoint paths whenever engine records a new movement
+      if (st.lastMovePath && st.lastMovePath.seq !== lastHandledMoveSeq) {
+        lastHandledMoveSeq = st.lastMovePath.seq;
+        const pts = st.lastMovePath.waypoints.slice(1);
+        if (pts.length > 0) {
+          pawnWaypointQueues.set(st.lastMovePath.playerId, [...pts]);
+        }
+      }
+
+      // Detect dice roll changes to launch 3D wooden die tumble & FOV reveal window
+      const diceKey = `${st.turnNumber}:${st.currentPlayerIndex}:${st.diceValue ?? 'null'}`;
+      if (diceKey !== lastDiceRollKey) {
+        lastDiceRollKey = diceKey;
+        if (st.diceValue !== null) {
+          dieTumbleTimer = 0.85;
+          dieRevealTimer = 1.65;
+        } else {
+          dieTumbleTimer = 0;
+          dieRevealTimer = 0;
+        }
+      }
+
+      // Detect active player turn/node change for Auto-Follow re-centering
+      const trackKey = `${st.currentPlayerIndex}:${activePlayer.nodeId}:${st.phase}`;
+      if (trackKey !== lastTurnTrackKey) {
+        lastTurnTrackKey = trackKey;
+        if (autoFollowRef.current) {
+          presetRef.current.active = true;
+        }
+      }
+
+      // 0. Smooth Day <-> Twilight Ambience Transition (zero allocations)
+      twilightFactor = THREE.MathUtils.damp(
+        twilightFactor,
+        lightingModeRef.current === 'twilight' ? 1 : 0,
+        3.5,
+        delta,
+      );
+      const bgCol = scene.background as THREE.Color;
+      bgCol.lerpColors(_colDayBg, _colTwilightBg, twilightFactor);
+      const fog = scene.fog as THREE.FogExp2;
+      fog.color.copy(bgCol);
+      fog.density = THREE.MathUtils.lerp(0.0058, 0.011, twilightFactor);
+      (outerTerrain.material as THREE.MeshToonMaterial).color.lerpColors(
+        _colDayTerrain,
+        _colTwilightTerrain,
+        twilightFactor,
+      );
+      hemiLight.color.lerpColors(_colHemiSkyDay, _colHemiSkyTwilight, twilightFactor);
+      hemiLight.groundColor.lerpColors(
+        _colHemiGroundDay,
+        _colHemiGroundTwilight,
+        twilightFactor,
+      );
+      hemiLight.intensity = THREE.MathUtils.lerp(1.42, 1.2, twilightFactor);
+      keyLight.color.lerpColors(_colKeyDay, _colKeyTwilight, twilightFactor);
+      keyLight.intensity = THREE.MathUtils.lerp(2.15, 1.85, twilightFactor);
+      rimLight.color.lerpColors(_colRimDay, _colRimTwilight, twilightFactor);
+      rimLight.intensity = THREE.MathUtils.lerp(0.55, 0.88, twilightFactor);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(1.16, 1.08, twilightFactor);
+
+      witnessBuildings.forEach((b) => {
+        const mats = b.userData.twilightGlowMats as THREE.MeshToonMaterial[] | undefined;
+        mats?.forEach((m, idx) => {
+          m.emissiveIntensity = THREE.MathUtils.lerp(
+            idx === 0 ? 0.16 : 0.1,
+            idx === 0 ? 1.15 : 0.85,
+            twilightFactor,
+          );
+        });
+      });
+      const miniLanternMat = cityHouses.userData.miniLanternMat as
+        | THREE.MeshToonMaterial
+        | undefined;
+      if (miniLanternMat) {
+        miniLanternMat.emissiveIntensity = THREE.MathUtils.lerp(0.15, 0.95, twilightFactor);
+      }
+      const houseWindowMat = cityHouses.userData.houseWindowMat as
+        | THREE.MeshToonMaterial
+        | undefined;
+      if (houseWindowMat) {
+        houseWindowMat.emissiveIntensity = THREE.MathUtils.lerp(0.1, 0.72, twilightFactor);
+      }
+      const blossomMats = cherryTrees.userData.blossomMats as
+        | THREE.MeshToonMaterial[]
+        | undefined;
+      blossomMats?.forEach((m) => {
+        m.emissiveIntensity = THREE.MathUtils.lerp(0.02, 0.1, twilightFactor);
+      });
+      lifeProps.streetLanternMat.emissiveIntensity = THREE.MathUtils.lerp(
+        0.18,
+        1.22,
+        twilightFactor,
+      );
+      lifeProps.streetLanternHalos.forEach((h) => {
+        h.opacity = THREE.MathUtils.lerp(0.02, 0.34, twilightFactor);
+      });
+      lifeProps.sampanLanternMat.emissiveIntensity = THREE.MathUtils.lerp(
+        0.2,
+        1.1,
+        twilightFactor,
+      );
+
+      // Animate canal sampan & falling cherry blossom petals
+      const boatU = 0.18 + 0.64 * (0.5 + 0.5 * Math.sin(elapsed * 0.085));
+      lifeProps.canalCurve.getPointAt(boatU, _tmpVecA);
+      lifeProps.canalCurve.getTangentAt(boatU, _tmpVecB);
+      const boatDir = Math.cos(elapsed * 0.085) >= 0 ? 1 : -1;
+      lifeProps.sampan.position.set(
+        _tmpVecA.x,
+        0.05 + Math.sin(elapsed * 2.4) * 0.025,
+        _tmpVecA.z,
+      );
+      lifeProps.sampan.rotation.y = Math.atan2(_tmpVecB.x * boatDir, _tmpVecB.z * boatDir);
+      lifeProps.sampan.rotation.z = Math.sin(elapsed * 2.1) * 0.05;
+
+      for (let i = 0; i < lifeProps.petalSeeds.length; i++) {
+        const seed = lifeProps.petalSeeds[i];
+        const py = (((seed.y - elapsed * seed.speedY) % 7.5) + 7.5) % 7.5 + 0.25;
+        const px = seed.x + Math.sin(elapsed * seed.swayFreq + seed.phase) * seed.swayAmp;
+        const pz =
+          seed.z + Math.cos(elapsed * seed.swayFreq * 0.8 + seed.phase) * seed.swayAmp;
+        _petalDummy.position.set(px, py, pz);
+        _petalDummy.rotation.set(
+          elapsed * 1.4 + seed.phase,
+          elapsed * 0.9 + seed.phase,
+          Math.sin(elapsed * 1.8 + seed.phase) * 0.7,
+        );
+        _petalDummy.scale.setScalar(seed.scale);
+        _petalDummy.updateMatrix();
+        lifeProps.sakuraPetals.setMatrixAt(i, _petalDummy.matrix);
+      }
+      lifeProps.sakuraPetals.instanceMatrix.needsUpdate = true;
+
+      // 1. Update Destination Halo Rings
       nodeRings.forEach((ring) => {
         ring.visible = false;
       });
-      arrowPool.forEach((a) => {
-        a.visible = false;
+      nodeInnerRings.forEach((ir) => {
+        ir.visible = false;
       });
 
+      const pulseScale = 1 + Math.sin(elapsed * 4.5) * 0.08;
+
       if (interactRef.current && st.phase === 'CHOOSING_PATH') {
-        const { openNeighbors, dragonNeighbors } = getStepOptions(
+        const reachable = getReachableDestinations(
           activePlayer.nodeId,
           activePlayer.previousNodeId,
+          st.remainingSteps,
           st.dragons,
         );
-        const curNode = BOARD_NODES[activePlayer.nodeId];
-
-        openNeighbors.forEach((nId, idx) => {
-          const ring = nodeRings.get(nId);
+        reachable.forEach((target) => {
+          const ring = nodeRings.get(target.nodeId);
+          const inner = nodeInnerRings.get(target.nodeId);
+          const hex =
+            target.kind === 'witness'
+              ? 0x2dd4bf
+              : target.kind === 'dragon'
+                ? 0xef4444
+                : 0xfacc15;
           if (ring) {
             ring.visible = true;
-            (ring.material as THREE.MeshBasicMaterial).color.setHex(0xfacc15);
+            ring.scale.setScalar(pulseScale);
+            (ring.material as THREE.MeshBasicMaterial).color.setHex(hex);
           }
-          if (idx < arrowPool.length) {
-            const targetNode = BOARD_NODES[nId];
-            const arrow = arrowPool[idx];
-            arrow.visible = true;
-            const mx = (curNode.x + targetNode.x) * 0.5;
-            const mz = (curNode.z + targetNode.z) * 0.5;
-            arrow.position.set(
-              mx,
-              0.42 + Math.sin(elapsed * 4.5 + idx) * 0.08,
-              mz,
-            );
-            const angle = Math.atan2(
-              targetNode.x - curNode.x,
-              targetNode.z - curNode.z,
-            );
-            arrow.rotation.set(0, angle + Math.PI, 0);
-            const arrowMesh = arrow.children[0] as THREE.Mesh;
-            arrowMesh.userData = { clickKind: 'arrow', nodeId: nId };
-          }
-        });
-
-        dragonNeighbors.forEach((dn) => {
-          const ring = nodeRings.get(dn.nodeId);
-          if (ring) {
-            ring.visible = true;
-            (ring.material as THREE.MeshBasicMaterial).color.setHex(0xef4444);
+          if (inner) {
+            inner.visible = true;
+            (inner.material as THREE.MeshBasicMaterial).color.setHex(hex);
           }
         });
       } else if (interactRef.current && st.phase === 'PICK_RICKSHAW_TARGET') {
         const targets = getReachableRickshawTargets(st);
         targets.forEach((id) => {
           const ring = nodeRings.get(id);
+          const inner = nodeInnerRings.get(id);
           if (ring) {
             ring.visible = true;
+            ring.scale.setScalar(pulseScale);
             (ring.material as THREE.MeshBasicMaterial).color.setHex(0x34d399);
+          }
+          if (inner) {
+            inner.visible = true;
+            (inner.material as THREE.MeshBasicMaterial).color.setHex(0x34d399);
           }
         });
       } else if (
@@ -600,14 +855,103 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         const targets = getLegalDragonTargets(st, st.pendingDragonToMove);
         targets.forEach((id) => {
           const ring = nodeRings.get(id);
+          const inner = nodeInnerRings.get(id);
           if (ring) {
             ring.visible = true;
+            ring.scale.setScalar(pulseScale);
             (ring.material as THREE.MeshBasicMaterial).color.setHex(0xf97316);
+          }
+          if (inner) {
+            inner.visible = true;
+            (inner.material as THREE.MeshBasicMaterial).color.setHex(0xf97316);
           }
         });
       }
 
-      // 2. Group players sharing the same node so pawns arrange around the plaza cleanly
+      // Compute active player position for both FOV die placement & camera follow
+      const activePawnPre = pawnMeshes.get(activePlayer.id);
+      const prePx = activePawnPre
+        ? activePawnPre.position.x
+        : BOARD_NODES[activePlayer.nodeId].x;
+      const prePz = activePawnPre
+        ? activePawnPre.position.z
+        : BOARD_NODES[activePlayer.nodeId].z;
+      const prePyaw = activePawnPre ? activePawnPre.rotation.y : 0;
+
+      // 2. Animate 3D Wooden Die in the Active Player's Field of View, then hide smoothly
+      if (dieRevealTimer > 0) {
+        dieRevealTimer = Math.max(0, dieRevealTimer - delta);
+      }
+
+      const showDieForPhase =
+        st.phase === 'ROLL_DICE' ||
+        st.diceValue === null ||
+        ((st.phase === 'CHOOSING_PATH' || st.phase === 'ARRIVED_LOCATION_CHOICE') &&
+          (dieTumbleTimer > 0 || dieRevealTimer > 0));
+
+      let targetDieX = 0;
+      let targetDieZ = 0;
+      if (presetRef.current.preset === 'follow') {
+        targetDieX = THREE.MathUtils.clamp(prePx + Math.sin(prePyaw) * 2.1, -15, 15);
+        targetDieZ = THREE.MathUtils.clamp(prePz + Math.cos(prePyaw) * 2.1, -15, 15);
+      } else if (presetRef.current.preset === 'orbit') {
+        targetDieX = THREE.MathUtils.clamp(prePx + (prePx > 0 ? -1.4 : 1.4), -15, 15);
+        targetDieZ = THREE.MathUtils.clamp(prePz + (prePz > 0 ? -1.4 : 1.4), -15, 15);
+      }
+
+      if (showDieForPhase) {
+        if (!wasDieVisible) {
+          woodenDie.position.x = targetDieX;
+          woodenDie.position.z = targetDieZ;
+          woodenDie.visible = true;
+        }
+        wasDieVisible = true;
+        const s = THREE.MathUtils.damp(woodenDie.scale.x, 1, 10, delta);
+        woodenDie.scale.setScalar(s);
+        woodenDie.position.x = THREE.MathUtils.damp(woodenDie.position.x, targetDieX, 9, delta);
+        woodenDie.position.z = THREE.MathUtils.damp(woodenDie.position.z, targetDieZ, 9, delta);
+        dieShadowRing.position.set(woodenDie.position.x, 0.08, woodenDie.position.z);
+
+        if (st.phase === 'ROLL_DICE' || st.diceValue === null) {
+          woodenDie.position.y = 2.85 + Math.sin(elapsed * 2.8) * 0.22;
+          woodenDie.rotation.x += delta * 1.1;
+          woodenDie.rotation.y += delta * 1.65;
+          woodenDie.rotation.z += delta * 0.7;
+          dieShadowRing.visible = interactRef.current && st.phase === 'ROLL_DICE';
+          (dieShadowRing.material as THREE.MeshBasicMaterial).opacity =
+            0.35 + Math.sin(elapsed * 4) * 0.2;
+        } else if (dieTumbleTimer > 0) {
+          dieTumbleTimer = Math.max(0, dieTumbleTimer - delta);
+          const progress = 1 - dieTumbleTimer / 0.85;
+          woodenDie.position.y = 2.85 + Math.sin(progress * Math.PI) * 2.2;
+          woodenDie.rotation.x += delta * 15;
+          woodenDie.rotation.y += delta * 19;
+          woodenDie.rotation.z += delta * 11;
+          dieShadowRing.visible = false;
+        } else {
+          const [targetRx, targetRz] = DIE_TOP_EULER[st.diceValue] ?? [0, 0];
+          woodenDie.position.y = THREE.MathUtils.damp(
+            woodenDie.position.y,
+            2.55 + Math.sin(elapsed * 2.0) * 0.08,
+            8,
+            delta,
+          );
+          woodenDie.rotation.x = THREE.MathUtils.damp(woodenDie.rotation.x, targetRx, 10, delta);
+          woodenDie.rotation.z = THREE.MathUtils.damp(woodenDie.rotation.z, targetRz, 10, delta);
+          woodenDie.rotation.y += delta * 0.45;
+          dieShadowRing.visible = false;
+        }
+      } else {
+        wasDieVisible = false;
+        dieShadowRing.visible = false;
+        const s = THREE.MathUtils.damp(woodenDie.scale.x, 0.001, 11, delta);
+        woodenDie.scale.setScalar(s);
+        if (s < 0.03) {
+          woodenDie.visible = false;
+        }
+      }
+
+      // 3. Group players sharing the same node
       const nodeOccupants = new Map<string, string[]>();
       st.players.forEach((p) => {
         if (p.status === 'eliminated') return;
@@ -616,31 +960,46 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         nodeOccupants.set(p.nodeId, arr);
       });
 
-      // 3. Smoothly damp Rickshaw Pawn positions, yaw & spinning wheels
-      st.players.forEach((p) => {
+      // 4. Move Rickshaw Pawns along queued waypoints & swing hanging lanterns
+      st.players.forEach((p, pIdx) => {
         const pawn = pawnMeshes.get(p.id);
         if (!pawn) return;
         pawn.visible = p.status !== 'eliminated';
         if (!pawn.visible) return;
 
-        const node = BOARD_NODES[p.nodeId];
-        const occupants = nodeOccupants.get(p.nodeId) ?? [p.id];
-        const slotIdx = occupants.indexOf(p.id);
-        const spreadRadius = occupants.length > 1 ? 0.62 : 0;
-        const angleOffset = (slotIdx / Math.max(occupants.length, 1)) * Math.PI * 2;
-        const tx = node.x + Math.cos(angleOffset) * spreadRadius;
-        const tz = node.z + Math.sin(angleOffset) * spreadRadius;
+        const queue = pawnWaypointQueues.get(p.id) ?? [];
+        let tx: number;
+        let tz: number;
 
-        const prevPos = pawnLastPos.get(p.id)!;
+        if (queue.length > 0) {
+          const nextWaypoint = BOARD_NODES[queue[0]];
+          tx = nextWaypoint.x;
+          tz = nextWaypoint.z;
+          const distToWp = Math.hypot(tx - pawn.position.x, tz - pawn.position.z);
+          if (distToWp < 0.35) {
+            queue.shift();
+          }
+          const speed = Math.max(8.5, queue.length * 4.5);
+          pawn.position.x = THREE.MathUtils.damp(pawn.position.x, tx, speed, delta);
+          pawn.position.z = THREE.MathUtils.damp(pawn.position.z, tz, speed, delta);
+        } else {
+          const node = BOARD_NODES[p.nodeId];
+          const occupants = nodeOccupants.get(p.nodeId) ?? [p.id];
+          const slotIdx = occupants.indexOf(p.id);
+          const spreadRadius = occupants.length > 1 ? 0.62 : 0;
+          const angleOffset = (slotIdx / Math.max(occupants.length, 1)) * Math.PI * 2;
+          tx = node.x + Math.cos(angleOffset) * spreadRadius;
+          tz = node.z + Math.sin(angleOffset) * spreadRadius;
+
+          pawn.position.x = THREE.MathUtils.damp(pawn.position.x, tx, 8.5, delta);
+          pawn.position.z = THREE.MathUtils.damp(pawn.position.z, tz, 8.5, delta);
+        }
+
         const dx = tx - pawn.position.x;
         const dz = tz - pawn.position.z;
         const dist = Math.hypot(dx, dz);
+        const isMoving = dist > 0.08 || queue.length > 0;
 
-        pawn.position.x = THREE.MathUtils.damp(pawn.position.x, tx, 9, delta);
-        pawn.position.z = THREE.MathUtils.damp(pawn.position.z, tz, 9, delta);
-
-        // Bounce subtly when moving or if active turn
-        const isMoving = dist > 0.08;
         const bounce = isMoving
           ? Math.abs(Math.sin(elapsed * 14)) * 0.14
           : p.id === activePlayer.id
@@ -648,7 +1007,32 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
             : 0;
         pawn.position.y = 0.05 + bounce;
 
-        if (isMoving) {
+        const hangingLantern = pawn.userData.hangingLantern as THREE.Group | undefined;
+        if (hangingLantern) {
+          hangingLantern.rotation.z =
+            Math.sin(elapsed * 2.8 + pIdx) * (isMoving ? 0.24 : 0.07);
+          hangingLantern.rotation.x = isMoving
+            ? -0.18 + Math.cos(elapsed * 5.2) * 0.08
+            : Math.cos(elapsed * 2.1 + pIdx) * 0.04;
+        }
+        const pLanternMat = pawn.userData.lanternMat as
+          | THREE.MeshToonMaterial
+          | undefined;
+        if (pLanternMat) {
+          pLanternMat.emissiveIntensity = THREE.MathUtils.lerp(
+            0.22,
+            1.15,
+            twilightFactor,
+          );
+        }
+        const pHaloMat = pawn.userData.lanternHaloMat as
+          | THREE.MeshBasicMaterial
+          | undefined;
+        if (pHaloMat) {
+          pHaloMat.opacity = THREE.MathUtils.lerp(0.04, 0.38, twilightFactor);
+        }
+
+        if (dist > 0.06) {
           const targetYaw = Math.atan2(dx, dz);
           let diff = targetYaw - pawn.rotation.y;
           while (diff > Math.PI) diff -= Math.PI * 2;
@@ -660,10 +1044,9 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
             w.rotation.x += dist * 2.5 * delta * 6;
           });
         }
-        prevPos.copy(pawn.position);
       });
 
-      // 4. Animate the 4 Chinese Dragons (festival dance + smooth relocation)
+      // 5. Animate the 4 Chinese Dragons
       (['red', 'green', 'blue', 'gold'] as DragonColor[]).forEach((color, idx) => {
         const dMesh = dragonMeshes.get(color);
         if (!dMesh) return;
@@ -685,29 +1068,56 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         }
       });
 
-      // 5. Camera Preset Damping
+      // 6. Camera Modes (overview, orbit, zenith, follow)
+      const activePawn = pawnMeshes.get(activePlayer.id);
+      const px = activePawn ? activePawn.position.x : BOARD_NODES[activePlayer.nodeId].x;
+      const pz = activePawn ? activePawn.position.z : BOARD_NODES[activePlayer.nodeId].z;
+      const pyaw = activePawn ? activePawn.rotation.y : 0;
+
+      // Polar constraints vary cleanly per mode (zenith allows pure top-down + angle tilt)
+      controls.minPolarAngle = presetRef.current.preset === 'zenith' ? 0.04 : 0.22;
+      controls.maxPolarAngle = Math.PI / 2.18;
+
       if (presetRef.current.active) {
         if (presetRef.current.preset === 'overview') {
-          _targetCamPos.set(0, 27, 25);
           _targetControlsLook.set(0, 0, 0);
-        } else if (presetRef.current.preset === 'follow') {
-          const pNode = BOARD_NODES[activePlayer.nodeId];
-          _targetControlsLook.set(pNode.x, 0.8, pNode.z);
-          _targetCamPos.set(pNode.x * 0.72, 13.5, pNode.z * 0.72 + 12.5);
+          _targetCamPos.set(0, 27, 25);
+        } else if (presetRef.current.preset === 'orbit') {
+          // Centered on active player, pulled back enough (~22u) to keep Peking's streets visible
+          _targetControlsLook.set(px, 0.7, pz);
+          const offX = px > 4 ? -7 : px < -4 ? 7 : 0;
+          const offZ = pz > 6 ? 13.5 : 15.5;
+          _targetCamPos.set(px + offX, 16.5, pz + offZ);
+        } else if (presetRef.current.preset === 'zenith') {
+          // Top-down view over board/active zone, supports panning, zoom & angle tilt
+          _targetControlsLook.set(px * 0.2, 0, pz * 0.2);
+          _targetCamPos.set(px * 0.2, 39.5, pz * 0.2 + 2.1);
         } else {
-          const pNode = BOARD_NODES[activePlayer.nodeId];
-          _targetControlsLook.set(pNode.x, 1.5, pNode.z);
-          _targetCamPos.set(pNode.x * 0.55, 8.5, pNode.z * 0.55 + 8.5);
+          // 'follow': behind the active rickshaw pawn, slightly elevated looking forward over Peking
+          const fwdX = Math.sin(pyaw);
+          const fwdZ = Math.cos(pyaw);
+          _targetControlsLook.set(px + fwdX * 3.8, 1.0, pz + fwdZ * 3.8);
+          _targetCamPos.set(
+            THREE.MathUtils.clamp(px - fwdX * 10.2, -26, 26),
+            8.4,
+            THREE.MathUtils.clamp(pz - fwdZ * 10.2, -26, 26),
+          );
         }
 
-        camera.position.lerp(_targetCamPos, 1 - Math.exp(-4.5 * delta));
-        controls.target.lerp(_targetControlsLook, 1 - Math.exp(-5.5 * delta));
+        const camLerp = 1 - Math.exp(-5.0 * delta);
+        camera.position.lerp(_targetCamPos, camLerp);
+        controls.target.lerp(_targetControlsLook, camLerp);
 
+        const activeMovingQueue = pawnWaypointQueues.get(activePlayer.id);
+        const pawnMoving = Boolean(activeMovingQueue && activeMovingQueue.length > 0);
         if (
+          !pawnMoving &&
           camera.position.distanceTo(_targetCamPos) < 0.08 &&
-          controls.target.distanceTo(_targetControlsLook) < 0.08
+          controls.target.distanceTo(_targetControlsLook) < 0.08 &&
+          (!autoFollowRef.current || presetRef.current.preset === 'overview')
         ) {
           presetRef.current.active = false;
+          presetRef.current.forceSnap = false;
         }
       }
 

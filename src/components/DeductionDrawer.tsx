@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { BookOpen, FileText, Users, X, RotateCcw } from 'lucide-react';
+import { BookOpen, FileText, Users, Volume2, X, RotateCcw } from 'lucide-react';
+import { voiceService } from '../audio/voiceService.ts';
 import {
   DRAGON_INFO,
   SUSPECTS,
@@ -14,6 +15,7 @@ import {
   SuspectTraitKey,
 } from '../game/types.ts';
 import { SuspectPortrait } from './SuspectPortrait.tsx';
+import { WitnessPortrait } from './WitnessPortrait.tsx';
 
 interface DeductionDrawerProps {
   isOpen: boolean;
@@ -275,58 +277,80 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
                       : 'border-amber-400/20 bg-[#1F0F0C]/70 text-amber-100/75'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span
-                        className={`font-display font-bold text-base ${
-                          clue && !isConfirmedLiar ? 'text-[#2D120B]' : 'text-[#FFF3D6]'
-                        }`}
-                      >
-                        {info.witnessName}
-                      </span>
-                      <span
-                        className={`text-xs ml-2 font-semibold ${
-                          clue && !isConfirmedLiar ? 'text-[#8C4A1C]' : 'text-amber-300/70'
-                        }`}
-                      >
-                        {info.locationName}
-                      </span>
+                  <div className="flex items-start gap-3">
+                    <WitnessPortrait witnessId={locId} size="sm" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span
+                            className={`font-display font-bold text-base ${
+                              clue && !isConfirmedLiar ? 'text-[#2D120B]' : 'text-[#FFF3D6]'
+                            }`}
+                          >
+                            {info.witnessName}
+                          </span>
+                          <span
+                            className={`text-xs ml-2 font-semibold ${
+                              clue && !isConfirmedLiar ? 'text-[#8C4A1C]' : 'text-amber-300/70'
+                            }`}
+                          >
+                            {info.locationName}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {clue && (
+                            <button
+                              type="button"
+                              onClick={() => voiceService.speak(clue.rawStatement, locId, true)}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                                isConfirmedLiar
+                                  ? 'bg-red-950/60 hover:bg-red-900 text-amber-200 border border-red-400/40'
+                                  : 'bg-[#8C4A1C]/15 hover:bg-[#8C4A1C]/25 text-[#4A180E] border border-[#8C4A1C]/30'
+                              }`}
+                              title="Réécouter ce témoignage"
+                            >
+                              <Volume2 className="w-3 h-3" />
+                              <span>Voix</span>
+                            </button>
+                          )}
+                          {clue ? (
+                            <span
+                              className={`text-xs font-bold ${
+                                isConfirmedLiar ? 'text-red-300' : 'text-emerald-800'
+                              }`}
+                            >
+                              {isConfirmedLiar ? 'Menteur (à inverser)' : 'Interrogé'}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-amber-200/45">Non visité</span>
+                          )}
+                        </div>
+                      </div>
+
+                      {clue && (
+                        <p
+                          className={`text-sm font-semibold mt-1.5 ${
+                            isConfirmedLiar ? 'text-amber-100' : 'text-[#3A1810]'
+                          }`}
+                        >
+                          « {clue.rawStatement} »
+                        </p>
+                      )}
+
+                      {clue &&
+                        isConfirmedLiar &&
+                        clue.kind === 'citizen' &&
+                        clue.trait &&
+                        clue.traitValue !== undefined && (
+                          <p className="text-xs font-bold text-amber-300 mt-1">
+                            Vérité déduite :{' '}
+                            {!clue.traitValue
+                              ? TRAIT_LABELS[clue.trait].trueText
+                              : TRAIT_LABELS[clue.trait].falseText}
+                          </p>
+                        )}
                     </div>
-                    {clue ? (
-                      <span
-                        className={`text-xs font-bold ${
-                          isConfirmedLiar ? 'text-red-300' : 'text-emerald-800'
-                        }`}
-                      >
-                        {isConfirmedLiar ? 'Menteur (à inverser)' : 'Interrogé'}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-amber-200/45">Non visité</span>
-                    )}
                   </div>
-
-                  {clue && (
-                    <p
-                      className={`text-sm font-semibold mt-1.5 ${
-                        isConfirmedLiar ? 'text-amber-100' : 'text-[#3A1810]'
-                      }`}
-                    >
-                      « {clue.rawStatement} »
-                    </p>
-                  )}
-
-                  {clue &&
-                    isConfirmedLiar &&
-                    clue.kind === 'citizen' &&
-                    clue.trait &&
-                    clue.traitValue !== undefined && (
-                      <p className="text-xs font-bold text-amber-300 mt-1">
-                        Vérité déduite :{' '}
-                        {!clue.traitValue
-                          ? TRAIT_LABELS[clue.trait].trueText
-                          : TRAIT_LABELS[clue.trait].falseText}
-                      </p>
-                    )}
                 </div>
               );
             })}

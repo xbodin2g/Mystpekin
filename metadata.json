@@ -1,6 +1,6 @@
 {
   "name": "Les Mystères de Pékin 3D",
-  "description": "Adaptation 3D cel-shading du jeu de plateau Les Mystères de Pékin : pousse-pousse animés, 8 témoins, deux modes de décryptage interactifs, bots IA, passe-manette local, salons en ligne et générateur d'énigmes illustrées.",
+  "description": "Adaptation 3D illustrée du jeu de plateau Les Mystères de Pékin : pousse-pousse animés, 8 témoins, deux modes de décryptage interactifs, bots IA, passe-manette local, salons en ligne et générateur d'énigmes illustrées.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

@@ -15,10 +15,12 @@ import {
 } from './src/game/aiAgent.ts';
 import { DETECTIVE_PRESETS, SUSPECTS } from './src/game/constants.ts';
 import {
+  advanceToNextTurn,
   completeWitnessDecryptionAction,
   createInitialGameState,
   getActivePlayer,
   moveDragonToNodeAction,
+  moveToTargetNodeAction,
   resolveIndicCardAction,
   resolveLocationArrivalChoice,
   rollDiceAction,
@@ -61,6 +63,57 @@ const aiClient = process.env.GEMINI_API_KEY
     })
   : null;
 
+const ttsAi = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
+
+const TTS_VOICE_PROFILES: Record<string, { voiceName: string; style: string }> = {
+  palais_jade: {
+    voiceName: 'Kore',
+    style: 'Voix féminine aristocratique et raffinée, parlant français avec élégance et mystère',
+  },
+  laverie: {
+    voiceName: 'Puck',
+    style: 'Voix masculine joviale et vive de commerçant pékinois, parlant français chaleureusement',
+  },
+  marche: {
+    voiceName: 'Charon',
+    style: 'Voix masculine grave, chuchotée et conspiratrice d’un espion dans la nuit',
+  },
+  salon_beaute: {
+    voiceName: 'Aoede',
+    style: 'Voix féminine coquette, espiègle et expressive, parlant français avec entrain',
+  },
+  port: {
+    voiceName: 'Fenrir',
+    style: 'Voix masculine bourrue mais bienveillante de vieux capitaine de port',
+  },
+  restaurant: {
+    voiceName: 'Orus',
+    style: 'Voix masculine gourmande et enthousiaste de chef cuisinier pékinois',
+  },
+  temple: {
+    voiceName: 'Charon',
+    style: 'Voix masculine posée, sage et sereine d’un vénérable maître du Temple',
+  },
+  bijouterie: {
+    voiceName: 'Leda',
+    style: 'Voix féminine observatrice, précise et distinguée de joaillière',
+  },
+  narrator: {
+    voiceName: 'Zephyr',
+    style: 'Voix de conteur de bande dessinée d’aventure, chaleureuse et captivante',
+  },
+};
+
 interface RoomMember {
   clientId: string;
   name: string;
@@ -80,6 +133,31 @@ interface OnlineRoom {
 }
 
 const rooms = new Map<string, OnlineRoom>();
+
+function createDefaultFallbackMystery(): Mystery {
+  return {
+    id: 'm1_pyjama',
+    number: 1,
+    title: "Qui a volé le pyjama de l'Empereur ?",
+    story:
+      "À l'aube, le précieux pyjama de soie jaune de l'Empereur a disparu des appartements impériaux.",
+    difficulty: 'Détective',
+    culpritId: 7,
+    hidingDragon: 'gold',
+    liarIds: ['palais_jade', 'port'],
+    clues: buildConsistentClues({
+      culpritId: 7,
+      hidingDragon: 'gold',
+      liarIds: ['palais_jade', 'port'],
+    }),
+    illustrationSpec: {
+      palette: 'crimson',
+      landmark: 'palais_jade',
+      motif: 'pajama',
+      caption: 'Le vol du siècle dans la Cité Interdite',
+    },
+  };
+}
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -178,6 +256,10 @@ function scheduleOnlineAiTurn(room: OnlineRoom) {
         break;
     }
 
+    if (next === curr) {
+      next = advanceToNextTurn(curr);
+    }
+
     room.gameState = next;
     broadcastRoom(room);
     scheduleOnlineAiTurn(room);
@@ -190,6 +272,68 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.post('/api/tts', async (req, res) => {
+    if (!ttsAi) {
+      res.status(503).json({
+        error: 'Synthèse vocale serveur indisponible sans clé GEMINI_API_KEY.',
+      });
+      return;
+    }
+
+    const rawText = String(req.body?.text ?? '').trim().slice(0, 600);
+    if (!rawText) {
+      res.status(400).json({ error: 'Texte manquant.' });
+      return;
+    }
+
+    const voiceRole = String(req.body?.voiceRole ?? 'narrator');
+    const profile = TTS_VOICE_PROFILES[voiceRole] ?? TTS_VOICE_PROFILES.narrator;
+
+    try {
+      const response = await ttsAi.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: rawText,
+                speechMetadata: {
+                  style: profile.style,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            languageCode: 'fr-FR',
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: profile.voiceName,
+              },
+            },
+          },
+        },
+      });
+
+      const part = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      if (!part?.data) {
+        res.status(502).json({ error: 'Réponse audio vide.' });
+        return;
+      }
+
+      res.json({
+        audioBase64: part.data,
+        mimeType: part.mimeType || 'audio/wav',
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erreur TTS';
+      res.status(502).json({ error: msg });
+    }
   });
 
   app.post('/api/mysteries/generate', async (req, res) => {
@@ -327,7 +471,27 @@ Rédige un titre savoureux (comme "Qui a volé le pyjama de l'Empereur ?") et un
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
 
+  const aliveSockets = new WeakMap<WebSocket, boolean>();
+  const heartbeatInterval = setInterval(() => {
+    wss.clients.forEach((client) => {
+      if (aliveSockets.get(client) === false) {
+        client.terminate();
+        return;
+      }
+      aliveSockets.set(client, false);
+      if (client.readyState === WebSocket.OPEN) {
+        client.ping();
+      }
+    });
+  }, 20_000);
+  wss.on('close', () => clearInterval(heartbeatInterval));
+
   wss.on('connection', (ws) => {
+    aliveSockets.set(ws, true);
+    ws.on('pong', () => {
+      aliveSockets.set(ws, true);
+    });
+
     let attachedRoomCode: string | null = null;
     let attachedClientId: string | null = null;
 
@@ -342,7 +506,10 @@ Rédige un titre savoureux (comme "Qui a volé le pyjama de l'Empereur ?") et un
             code,
             hostClientId: clientId,
             decryptionMode: msg.decryptionMode === 'tactile' ? 'tactile' : 'classic',
-            mystery: msg.mystery,
+            mystery:
+              msg.mystery && typeof msg.mystery === 'object'
+                ? msg.mystery
+                : createDefaultFallbackMystery(),
             members: [
               {
                 clientId,
@@ -373,6 +540,11 @@ Rédige un titre savoureux (comme "Qui a volé le pyjama de l'Empereur ?") et un
           if (existing) {
             existing.ws = ws;
             existing.isAI = false;
+            if (room.gameState) {
+              room.gameState.players = room.gameState.players.map((p) =>
+                p.id === clientId ? { ...p, isAI: false, isConnected: true } : p,
+              );
+            }
           } else {
             if (room.gameState) {
               ws.send(
@@ -434,6 +606,13 @@ Rédige un titre savoureux (comme "Qui a volé le pyjama de l'Empereur ?") et un
         }
 
         if (msg.type === 'room:start' && room.hostClientId === attachedClientId) {
+          if (msg.mystery && typeof msg.mystery === 'object') {
+            room.mystery = msg.mystery;
+          }
+          if (msg.decryptionMode === 'classic' || msg.decryptionMode === 'tactile') {
+            room.decryptionMode = msg.decryptionMode;
+          }
+
           // Ensure at least 2 players by filling with an AI bot if solo
           while (room.members.length < 2) {
             const usedPresets = new Set(room.members.map((m) => m.presetId));
@@ -493,6 +672,9 @@ Rédige un titre savoureux (comme "Qui a volé le pyjama de l'Empereur ?") et un
             case 'stepToNode':
               next = stepToNodeAction(st, String(msg.nodeId));
               break;
+            case 'moveToTargetNode':
+              next = moveToTargetNodeAction(st, String(msg.nodeId));
+              break;
             case 'resolveLocation':
               next = resolveLocationArrivalChoice(st, Boolean(msg.stopHere));
               break;
@@ -507,6 +689,12 @@ Rédige un titre savoureux (comme "Qui a volé le pyjama de l'Empereur ?") et un
               break;
             case 'moveDragonToNode':
               next = moveDragonToNodeAction(st, String(msg.nodeId));
+              break;
+            case 'switchDecryptMode':
+              next = {
+                ...st,
+                decryptionMode: msg.mode === 'classic' ? 'classic' : 'tactile',
+              };
               break;
             case 'completeDecrypt':
               next = completeWitnessDecryptionAction(st, Boolean(msg.autoApply));
@@ -524,8 +712,8 @@ Rédige un titre savoureux (comme "Qui a volé le pyjama de l'Empereur ?") et un
           broadcastRoom(room);
           scheduleOnlineAiTurn(room);
         }
-      } catch {
-        // Ignore malformed socket payloads
+      } catch (err) {
+        console.error('[WS message error]', err);
       }
     });
 
@@ -534,7 +722,7 @@ Rédige un titre savoureux (comme "Qui a volé le pyjama de l'Empereur ?") et un
       const room = rooms.get(attachedRoomCode);
       if (!room) return;
       const member = room.members.find((m) => m.clientId === attachedClientId);
-      if (member) {
+      if (member && (member.ws === ws || !member.ws)) {
         member.ws = undefined;
         // If game already running and human disconnected, an AI bot can take over seamlessly!
         if (room.gameState) {

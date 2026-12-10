@@ -1,10 +1,11 @@
 import {
   BOARD_NODES,
+  DIAMOND_NODE_IDS,
   findShortestPath,
   getDragonAtNode,
+  getReachableDestinations,
   getStepOptions,
   isLegalDragonPlacement,
-  DIAMOND_NODE_IDS,
 } from './boardGraph.ts';
 import {
   createIndicDeck,
@@ -173,6 +174,11 @@ export function stepToNodeAction(state: GameState, targetNodeId: string): GameSt
     ...state,
     players: updatedPlayers,
     remainingSteps: newRemaining,
+    lastMovePath: {
+      playerId: player.id,
+      waypoints: [player.nodeId, targetNodeId],
+      seq: Date.now(),
+    },
   };
 
   // Arrived at a witness location! Player may stop here even if steps remain, or traverse if steps > 0
@@ -198,6 +204,70 @@ export function stepToNodeAction(state: GameState, targetNodeId: string): GameSt
 
   if (newRemaining > 0) {
     return nextState;
+  }
+
+  return finishMovementOnNode(nextState, targetNodeId);
+}
+
+/**
+ * Single-click movement to any highlighted destination reachable from the current die roll
+ * (exact final street/diamond/rickshaw tile, reachable witness location, or reachable dragon).
+ */
+export function moveToTargetNodeAction(
+  state: GameState,
+  targetNodeId: string,
+): GameState {
+  if (state.phase !== 'CHOOSING_PATH' || state.remainingSteps <= 0) return state;
+  const player = getActivePlayer(state);
+  const reachable = getReachableDestinations(
+    player.nodeId,
+    player.previousNodeId,
+    state.remainingSteps,
+    state.dragons,
+  );
+  const match = reachable.find((r) => r.nodeId === targetNodeId);
+  if (!match || match.path.length === 0) return state;
+
+  const targetNode = BOARD_NODES[targetNodeId];
+  const prevNode =
+    match.path.length >= 2 ? match.path[match.path.length - 2] : player.nodeId;
+
+  const updatedPlayers = state.players.map((p, idx) =>
+    idx === state.currentPlayerIndex
+      ? { ...p, previousNodeId: prevNode, nodeId: targetNodeId }
+      : p,
+  );
+
+  const nextState: GameState = {
+    ...state,
+    players: updatedPlayers,
+    remainingSteps: 0,
+    lastMovePath: {
+      playerId: player.id,
+      waypoints: [player.nodeId, ...match.path],
+      seq: Date.now(),
+    },
+  };
+
+  if (match.kind === 'dragon' && match.dragon) {
+    return {
+      ...nextState,
+      pendingAccusationDragon: match.dragon,
+      phase: 'ACCUSATION_MODAL',
+    };
+  }
+
+  if (targetNode.type === 'location' && targetNode.locationId) {
+    return {
+      ...nextState,
+      activeWitnessId: targetNode.locationId,
+      phase: 'WITNESS_DECRYPT',
+      logs: addLog(
+        nextState,
+        player,
+        `entre chez ${WITNESSES[targetNode.locationId].witnessName} (${targetNode.label}).`,
+      ),
+    };
   }
 
   return finishMovementOnNode(nextState, targetNodeId);
@@ -277,6 +347,11 @@ export function teleportViaRickshawAction(
   const nextState: GameState = {
     ...state,
     players: updatedPlayers,
+    lastMovePath: {
+      playerId: player.id,
+      waypoints: [player.nodeId, targetNodeId],
+      seq: Date.now(),
+    },
     logs: addLog(
       state,
       player,
@@ -567,17 +642,21 @@ export function startAccusationAtDragonAction(
 ): GameState {
   if (state.phase !== 'CHOOSING_PATH' || state.remainingSteps <= 0) return state;
   const player = getActivePlayer(state);
-  const { dragonNeighbors } = getStepOptions(
+  const reachableDragons = getReachableDestinations(
     player.nodeId,
     player.previousNodeId,
+    state.remainingSteps,
     state.dragons,
-  );
-  const match = dragonNeighbors.find((d) => d.nodeId === dragonNodeId);
-  if (!match) return state;
+  ).filter((r) => r.kind === 'dragon');
+  const match = reachableDragons.find((d) => d.nodeId === dragonNodeId);
+  if (!match || !match.dragon) return state;
+
+  const prevNode =
+    match.path.length >= 2 ? match.path[match.path.length - 2] : player.nodeId;
 
   const updatedPlayers = state.players.map((p, idx) =>
     idx === state.currentPlayerIndex
-      ? { ...p, nodeId: dragonNodeId, previousNodeId: p.nodeId }
+      ? { ...p, nodeId: dragonNodeId, previousNodeId: prevNode }
       : p,
   );
 
@@ -585,6 +664,11 @@ export function startAccusationAtDragonAction(
     ...state,
     players: updatedPlayers,
     remainingSteps: 0,
+    lastMovePath: {
+      playerId: player.id,
+      waypoints: [player.nodeId, ...match.path],
+      seq: Date.now(),
+    },
     pendingAccusationDragon: match.dragon,
     phase: 'ACCUSATION_MODAL',
   };

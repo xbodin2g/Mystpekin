@@ -11,10 +11,14 @@ import {
   RotateCw,
   Sparkles,
   Sun,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
+import { soundEngine } from '../audio/soundEngine.ts';
+import { voiceService } from '../audio/voiceService.ts';
 import { DRAGON_INFO, WITNESSES } from '../game/constants.ts';
 import { DecryptionMode, DragonColor, LocationId, WitnessClue } from '../game/types.ts';
-import { soundEngine } from '../audio/soundEngine.ts';
+import { WitnessPortrait } from './WitnessPortrait.tsx';
 
 interface WitnessDecryptModalProps {
   witnessId: LocationId;
@@ -51,15 +55,35 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
   const [mode, setMode] = useState<DecryptionMode>(initialMode);
   const [decoded, setDecoded] = useState(false);
   const [autoApply, setAutoApply] = useState(true);
+  const [isSpeaking, setIsSpeaking] = useState(voiceService.speaking);
 
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
 
+  useEffect(() => {
+    const unsub = voiceService.subscribe(() => setIsSpeaking(voiceService.speaking));
+    return () => {
+      unsub();
+      voiceService.stop();
+    };
+  }, []);
+
   const markDecoded = () => {
     if (!decoded) {
       soundEngine.playDecodeSuccess();
       setDecoded(true);
+      if (!soundEngine.muted) {
+        voiceService.speak(clue.rawStatement, witnessId);
+      }
+    }
+  };
+
+  const toggleVoiceRead = () => {
+    if (isSpeaking) {
+      voiceService.stop();
+    } else {
+      voiceService.speak(clue.rawStatement, witnessId, true);
     }
   };
 
@@ -111,19 +135,22 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A0B08]/88 p-4 overflow-y-auto pekin-scroll">
-      <div className="w-full max-w-2xl rounded-2xl bd-panel border-amber-400/55 bg-[#291410] shadow-2xl overflow-hidden my-auto">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-amber-500/25 bg-[#381B14]">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
-              <span>{witness.locationName}</span>
-              <span aria-hidden="true">·</span>
-              <span>{witness.roleDescription}</span>
+    <div className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-[#1A0B08]/88 p-3 sm:p-4 overflow-y-auto pekin-scroll">
+      <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-amber-400/55 bg-[#291410] shadow-2xl my-auto">
+        {/* Header with Illustrated BD Witness Portrait */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-amber-500/25 bg-[#381B14]">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <WitnessPortrait witnessId={witnessId} size="md" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-amber-300">
+                <span>{witness.locationName}</span>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{witness.roleDescription}</span>
+              </div>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#FFF3D6] truncate">
+                Interrogatoire de {witness.witnessName}
+              </h2>
             </div>
-            <h2 className="font-display text-2xl font-bold text-[#FFF3D6]">
-              Interrogatoire de {witness.witnessName}
-            </h2>
           </div>
 
           <div className="flex items-center gap-1 p-1 rounded-xl bg-[#1C0C09] border border-amber-400/25">
@@ -153,13 +180,13 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
                   : 'text-amber-100/75 hover:text-white'
               }`}
             >
-              Moderne (Myst / 7th Guest)
+              Moderne (Énigmes)
             </button>
           </div>
         </div>
 
         {/* Interactive Decoder Stage */}
-        <div className="p-6 space-y-5">
+        <div className="p-5 sm:p-6 space-y-5">
           {mode === 'classic' ? (
             witness.kind === 'citizen' ? (
               <ClassicRedDecoderStage
@@ -185,7 +212,7 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
             renderModernStage()
           )}
 
-          {/* Decoded statement reveal */}
+          {/* Decoded statement reveal with witness speech bubble & voice synthesis */}
           <div
             className={`rounded-xl p-4 transition-all ${
               decoded
@@ -194,18 +221,40 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
             }`}
           >
             {decoded ? (
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Message déchiffré et consigné dans votre carnet</span>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
+                <WitnessPortrait witnessId={witnessId} size="sm" className="hidden sm:block" />
+                <div className="flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Témoignage consigné dans votre carnet</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={toggleVoiceRead}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#D93829] hover:bg-[#B91C1C] text-white text-xs font-bold shadow cursor-pointer"
+                    >
+                      {isSpeaking ? (
+                        <>
+                          <VolumeX className="w-3.5 h-3.5" />
+                          <span>Arrêter la voix</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>Écouter le témoin</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <p className="font-display text-lg sm:text-xl font-bold text-[#3A1810]">
+                    « {clue.rawStatement} »
+                  </p>
                 </div>
-                <p className="font-display text-xl font-bold text-[#3A1810]">
-                  « {clue.rawStatement} »
-                </p>
               </div>
             ) : (
               <p className="text-sm">
-                Résolvez l’épreuve ci-dessus pour révéler la déclaration secrète de{' '}
+                Résolvez l’épreuve ci-dessus pour révéler et entendre la déclaration secrète de{' '}
                 <strong className="text-amber-300">{witness.witnessName}</strong>.
               </p>
             )}
@@ -244,7 +293,10 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
               <button
                 type="button"
                 disabled={!decoded}
-                onClick={() => onComplete(autoApply)}
+                onClick={() => {
+                  voiceService.stop();
+                  onComplete(autoApply);
+                }}
                 className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
                   decoded
                     ? 'bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/45 text-white shadow-lg cursor-pointer'
@@ -262,14 +314,15 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
 };
 
 /* ============================================================================
- * CLASSIC MODE 1: RED ACETATE DECODER (Citoyens)
+ * CLASSIC MODE 1: RED ACETATE LOUPE DECODER (Citoyens)
+ * Upgraded: Ornate parchment seal card + carved teak & brass ruby lens magnifier
  * ============================================================================ */
 const ClassicRedDecoderStage: React.FC<{
   statement: string;
   decoded: boolean;
   onDecode: () => void;
 }> = ({ statement, decoded, onDecode }) => {
-  const [lensX, setLensX] = useState(14);
+  const [lensX, setLensX] = useState(16);
   const aligned = Math.abs(lensX - 50) <= 12;
 
   useEffect(() => {
@@ -278,12 +331,18 @@ const ClassicRedDecoderStage: React.FC<{
     }
   }, [aligned, decoded, onDecode]);
 
+  const moveFromClient = (el: HTMLDivElement, clientX: number) => {
+    const rect = el.getBoundingClientRect();
+    const pct = Math.max(12, Math.min(88, ((clientX - rect.left) / rect.width) * 100));
+    setLensX(pct);
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between text-xs font-bold text-amber-100/90">
         <span className="flex items-center gap-1.5">
           <Eye className="w-4 h-4 text-red-400" />
-          Glissez le filtre rouge en acétate au centre de la carte parchemin
+          Glissez la loupe en acétate rouge au centre de la carte de Pékin
         </span>
         <span className="font-mono-nums text-amber-300">
           {aligned ? 'FILTRE ALIGNÉ' : 'CAMOUFLAGE ACTIF'}
@@ -291,62 +350,84 @@ const ClassicRedDecoderStage: React.FC<{
       </div>
 
       <div
-        className="relative h-48 rounded-xl overflow-hidden border-2 border-amber-600/70 bg-gradient-to-b from-[#FFF8E6] to-[#F9E3B4] select-none cursor-ew-resize shadow-inner"
-        style={{ perspective: '900px' }}
+        className="relative h-56 rounded-xl overflow-hidden border-[3px] border-[#92400E] bg-gradient-to-br from-[#FFF9EA] via-[#FDECC8] to-[#F3D19C] select-none cursor-ew-resize shadow-[inset_0_2px_18px_rgba(120,53,15,0.28)]"
+        style={{ perspective: '950px' }}
         onPointerMove={(e) => {
           if (e.buttons !== 1) return;
-          const rect = e.currentTarget.getBoundingClientRect();
-          const pct = Math.max(10, Math.min(90, ((e.clientX - rect.left) / rect.width) * 100));
-          setLensX(pct);
+          moveFromClient(e.currentTarget, e.clientX);
         }}
-        onClick={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const pct = Math.max(10, Math.min(90, ((e.clientX - rect.left) / rect.width) * 100));
-          setLensX(pct);
-        }}
+        onClick={(e) => moveFromClient(e.currentTarget, e.clientX)}
       >
-        {/* Warm BD card frame corners */}
-        <div className="absolute inset-2 rounded-lg border-2 border-[#B45309]/35 pointer-events-none" />
-        <div className="absolute top-2.5 right-3 text-[10px] font-bold tracking-widest text-[#9A3412]/70 pointer-events-none">
-          CARTE TÉMOIN · PÉKIN
+        {/* Double Chinese border corner filigree */}
+        <div className="absolute inset-2.5 rounded-lg border-2 border-[#B91C1C]/35 pointer-events-none" />
+        <div className="absolute inset-4 rounded border border-[#D97706]/40 pointer-events-none" />
+        <div className="absolute top-3 left-4 text-[10px] font-bold tracking-widest text-[#991B1B]/75 pointer-events-none">
+          龍 · ARCHIVE DE PÉKIN
+        </div>
+        <div className="absolute top-3 right-4 px-2 py-0.5 rounded bg-[#991B1B] text-[#FEF3C7] text-[10px] font-bold tracking-widest pointer-events-none">
+          CONFIDENTIEL
         </div>
 
-        {/* Secret indigo message hidden under red interference pattern */}
+        {/* Secret cyan/indigo text hidden beneath dense crimson interference */}
         <div
-          className="absolute inset-0 flex items-center justify-center px-10 text-center transition-opacity"
+          className="absolute inset-0 flex items-center justify-center px-12 text-center transition-all duration-200"
           style={{
-            color: aligned ? '#0F3D5E' : '#7FB3D5',
-            opacity: aligned ? 1 : 0.32,
+            color: aligned ? '#0C3B5E' : '#93C5FD',
+            opacity: aligned ? 1 : 0.25,
+            filter: aligned ? 'none' : 'blur(0.8px)',
           }}
         >
-          <p className="font-display text-lg md:text-xl font-bold leading-snug">
+          <p className="font-display text-lg md:text-xl font-bold leading-snug drop-shadow-sm">
             {statement}
           </p>
         </div>
 
-        {/* Dense red camouflage pattern (neutralized under red acetate lens) */}
+        {/* Rich optical crimson interference weave */}
         <div
           className="absolute inset-0 pointer-events-none transition-opacity duration-200"
           style={{
-            opacity: aligned ? 0.1 : 0.9,
+            opacity: aligned ? 0.08 : 0.92,
             backgroundImage:
-              'repeating-linear-gradient(28deg, rgba(217,56,41,0.85) 0px, rgba(217,56,41,0.85) 6px, transparent 6px, transparent 11px), repeating-linear-gradient(-35deg, rgba(239,68,68,0.78) 0px, rgba(239,68,68,0.78) 5px, transparent 5px, transparent 10px)',
+              'repeating-linear-gradient(24deg, rgba(220,38,38,0.88) 0px, rgba(220,38,38,0.88) 6px, transparent 6px, transparent 11px), repeating-linear-gradient(-30deg, rgba(239,68,68,0.82) 0px, rgba(239,68,68,0.82) 5px, transparent 5px, transparent 10px), radial-gradient(circle at 20% 50%, rgba(185,28,28,0.18), transparent 60%)',
           }}
         />
 
-        {/* Movable 3D Red Acetate Lens in warm wooden handle */}
+        {/* Carved Wood & Brass Ruby Acetate Magnifier */}
         <div
-          className="absolute top-3 bottom-3 w-52 -ml-26 rounded-xl border-4 border-[#7C2D12] shadow-2xl pointer-events-none transition-transform duration-150"
+          className="absolute top-4 bottom-8 w-52 -ml-26 pointer-events-none transition-transform duration-100"
           style={{
             left: `${lensX}%`,
-            backgroundColor: 'rgba(217, 56, 41, 0.44)',
-            boxShadow: '0 14px 28px rgba(0,0,0,0.45), inset 0 0 24px rgba(255,243,214,0.28)',
-            transform: `rotateY(${(lensX - 50) * 0.25}deg)`,
+            transform: `rotateY(${(lensX - 50) * 0.22}deg)`,
           }}
         >
-          <div className="absolute top-2 left-3 text-[10px] font-bold tracking-wider text-amber-100 bg-[#7C2D12]/90 px-2 py-0.5 rounded border border-amber-300/40">
-            DÉCODEUR ROUGE
+          {/* Ornate brass & rosewood bezel */}
+          <div
+            className="w-full h-full rounded-2xl border-[5px] border-[#78350F] ring-2 ring-[#F59E0B] relative overflow-hidden"
+            style={{
+              background:
+                'linear-gradient(135deg, rgba(220,38,38,0.52) 0%, rgba(185,28,28,0.38) 55%, rgba(254,202,202,0.34) 100%)',
+              boxShadow:
+                '0 16px 32px rgba(28,12,8,0.55), inset 0 0 24px rgba(254,243,199,0.32)',
+            }}
+          >
+            {/* Glass specular streak */}
+            <div
+              className="absolute -top-6 -left-6 w-24 h-56 rotate-12 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent)',
+              }}
+            />
+            <div className="absolute top-2 left-2.5 flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-amber-100 bg-[#5C1E12]/90 px-2.5 py-0.5 rounded border border-amber-300/60">
+              <span>VERRE RUBIS</span>
+            </div>
+            {/* Corner brass rivets */}
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-300 border border-[#451A03]" />
+            <span className="absolute bottom-1.5 left-1.5 w-2 h-2 rounded-full bg-amber-300 border border-[#451A03]" />
+            <span className="absolute bottom-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-300 border border-[#451A03]" />
           </div>
+          {/* Turned Rosewood Handle */}
+          <div className="mx-auto w-7 h-9 -mt-1 rounded-b-xl bg-gradient-to-r from-[#451A03] via-[#92400E] to-[#451A03] border-2 border-[#F59E0B]/70 shadow-lg" />
         </div>
       </div>
 
@@ -364,7 +445,7 @@ const ClassicRedDecoderStage: React.FC<{
 };
 
 /* ============================================================================
- * CLASSIC MODE 2: VERTICAL MIRROR DECODER (Le Sage)
+ * CLASSIC MODE 2: VERTICAL BRONZE & JADE MIRROR DECODER (Le Sage)
  * ============================================================================ */
 const ClassicMirrorDecoderStage: React.FC<{
   statement: string;
@@ -383,37 +464,54 @@ const ClassicMirrorDecoderStage: React.FC<{
       <div className="flex items-center justify-between text-xs font-bold text-amber-100/90">
         <span className="flex items-center gap-1.5">
           <FlipVertical2 className="w-4 h-4 text-amber-300" />
-          Redressez le miroir de bronze face aux flèches de la carte du Sage
+          Redressez le miroir de bronze du Temple pour lire le reflet du Sage
         </span>
         <span className="font-mono-nums text-amber-300">{tilt}° / 90°</span>
       </div>
 
       <div
-        className="relative h-52 rounded-xl border-2 border-amber-500/50 bg-gradient-to-b from-[#3A1912] to-[#230E0A] p-4 flex flex-col justify-between overflow-hidden"
-        style={{ perspective: '800px' }}
+        className="relative h-60 rounded-xl border-2 border-amber-500/60 bg-gradient-to-b from-[#2A1410] via-[#3A1912] to-[#1D0B08] p-4 flex flex-col justify-between overflow-hidden shadow-inner"
+        style={{ perspective: '900px' }}
       >
-        {/* Vertical Brass-framed 3D Mirror Stand */}
+        {/* Subtle temple incense glow */}
         <div
-          className="mx-auto w-4/5 h-24 rounded-t-xl border-4 border-amber-500 bg-gradient-to-b from-[#FFF3D6] via-[#E5E7EB] to-[#CBD5E1] flex items-center justify-center px-4 shadow-xl transition-transform duration-150 origin-bottom"
+          className="absolute inset-x-0 top-0 h-28 pointer-events-none"
           style={{
-            transform: `rotateX(${90 - tilt}deg)`,
+            background:
+              'radial-gradient(circle at 50% 25%, rgba(250,204,21,0.22), transparent 68%)',
           }}
-        >
-          <p
-            className="font-display text-center text-base font-bold text-[#3A1810] transition-opacity"
-            style={{ opacity: aligned ? 1 : 0.25 }}
+        />
+
+        {/* Ornate Gilded Bronze & Jade Vertical Mirror Stand */}
+        <div className="relative mx-auto w-[86%] flex flex-col items-center">
+          <div
+            className="w-full h-28 rounded-t-3xl border-[5px] border-[#D97706] ring-2 ring-[#FDE047]/70 flex items-center justify-center px-5 shadow-[0_14px_30px_rgba(0,0,0,0.55)] transition-transform duration-150 origin-bottom relative overflow-hidden"
+            style={{
+              background:
+                'linear-gradient(145deg, #FFFBEB 0%, #E2E8F0 45%, #F8FAFC 65%, #CBD5E1 100%)',
+              transform: `rotateX(${90 - tilt}deg)`,
+            }}
           >
-            {statement}
-          </p>
+            {/* Mirror edge jade cabochons */}
+            <span className="absolute top-1.5 left-1/2 -translate-x-1/2 w-5 h-2.5 rounded-full bg-emerald-600 border border-[#064E3B]" />
+            <p
+              className="font-display text-center text-base sm:text-lg font-bold text-[#2D120B] transition-opacity"
+              style={{ opacity: aligned ? 1 : 0.22 }}
+            >
+              {statement}
+            </p>
+          </div>
+          {/* Carved Brass Hinge Pedestal */}
+          <div className="w-4/5 h-2.5 rounded-full bg-gradient-to-r from-[#78350F] via-[#F59E0B] to-[#78350F] border border-[#0F172A]" />
         </div>
 
-        {/* Flat Reversed Parchment Card with Arrows */}
-        <div className="mx-auto w-4/5 h-16 rounded-lg bg-[#FFF3D6] border-2 border-amber-700/60 flex flex-col items-center justify-center px-3 shadow">
-          <div className="text-[10px] font-bold text-[#9A3412] tracking-widest">
-            ▲ ▲ ▲ CONTRE LE MIROIR ▲ ▲ ▲
+        {/* Reversed Parchment Card on the Table */}
+        <div className="mx-auto w-[86%] h-18 rounded-xl bg-gradient-to-b from-[#FFF6DF] to-[#F5DCAB] border-2 border-[#92400E] flex flex-col items-center justify-center px-4 shadow-lg relative">
+          <div className="text-[10px] font-bold text-[#991B1B] tracking-widest">
+            ▲ ▲ ▲ PAROLE INVERSÉE DU SAGE ▲ ▲ ▲
           </div>
           <p
-            className="font-bold text-sm text-[#4A180E]/80 select-none"
+            className="font-bold text-sm text-[#4A180E]/80 select-none text-center truncate max-w-full"
             style={{ transform: 'scaleY(-1)' }}
           >
             {statement}
@@ -435,7 +533,7 @@ const ClassicMirrorDecoderStage: React.FC<{
 };
 
 /* ============================================================================
- * CLASSIC MODE 3: SPY STENCIL GRID (L'Espion)
+ * CLASSIC MODE 3: SPY GOLD-FILIGREE STENCIL GRID (L'Espion)
  * ============================================================================ */
 const ClassicSpyGridStage: React.FC<{
   hidingDragon: DragonColor;
@@ -444,7 +542,7 @@ const ClassicSpyGridStage: React.FC<{
   onDecode: () => void;
 }> = ({ hidingDragon, decoded, onDecode }) => {
   const [offsetX, setOffsetX] = useState(-38);
-  const [angle, setAngle] = useState(-18);
+  const [angle, setAngle] = useState(-16);
 
   const aligned = Math.abs(offsetX) <= 8 && Math.abs(angle) <= 6;
 
@@ -476,16 +574,24 @@ const ClassicSpyGridStage: React.FC<{
       <div className="flex items-center justify-between text-xs font-bold text-amber-100/90">
         <span className="flex items-center gap-1.5">
           <Grid className="w-4 h-4 text-amber-400" />
-          Superposez la grille SPY dorée exactement sur le parchemin chiffré
+          Alignez la grille SPY laquée sur la matrice secrète (glissez ou réglez)
         </span>
         <span className="font-mono-nums text-amber-300">
           {aligned ? DRAGON_INFO[hidingDragon].name.toUpperCase() : 'DÉCALAGE'}
         </span>
       </div>
 
-      <div className="relative h-48 rounded-xl border-2 border-amber-500/50 bg-[#331710] flex items-center justify-center overflow-hidden">
-        {/* Underlying scrambled parchment letter matrix */}
-        <div className="grid grid-cols-7 gap-2 p-4 bg-[#FDEBC2] rounded-lg border-2 border-[#7C2D12] w-72 shadow-lg">
+      <div
+        className="relative h-56 rounded-xl border-2 border-amber-500/60 bg-gradient-to-b from-[#331710] to-[#1D0B08] flex items-center justify-center overflow-hidden cursor-ew-resize select-none"
+        onPointerMove={(e) => {
+          if (e.buttons !== 1) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const relX = ((e.clientX - rect.left) / rect.width - 0.5) * 120;
+          setOffsetX(Math.max(-60, Math.min(60, Math.round(relX))));
+        }}
+      >
+        {/* Underlying Scrambled Parchment Letter Matrix */}
+        <div className="grid grid-cols-7 gap-2 p-4 bg-gradient-to-br from-[#FFF8E6] to-[#F7D99E] rounded-xl border-[3px] border-[#78350F] w-80 shadow-xl">
           {gridCells.map((cell, i) => (
             <div
               key={i}
@@ -496,9 +602,9 @@ const ClassicSpyGridStage: React.FC<{
           ))}
         </div>
 
-        {/* Perforated Lacquered Crimson SPY Grid Overlay */}
+        {/* Perforated Lacquered Rosewood & Brass SPY Card */}
         <div
-          className="absolute grid grid-cols-7 gap-2 p-4 rounded-lg border-2 border-amber-400 w-72 shadow-2xl pointer-events-none transition-transform duration-100"
+          className="absolute grid grid-cols-7 gap-2 p-4 rounded-xl border-[3px] border-[#F59E0B] w-80 shadow-2xl pointer-events-none transition-transform duration-100"
           style={{
             transform: `translateX(${offsetX}px) rotate(${angle}deg)`,
           }}
@@ -508,11 +614,16 @@ const ClassicSpyGridStage: React.FC<{
               key={i}
               className={`h-6 rounded flex items-center justify-center ${
                 cell.isHole
-                  ? 'bg-transparent ring-2 ring-amber-400'
-                  : 'bg-[#291410]/96'
+                  ? aligned
+                    ? 'bg-transparent ring-2 ring-[#FDE047] shadow-[inset_0_0_8px_rgba(250,204,21,0.7)]'
+                    : 'bg-transparent ring-2 ring-amber-400/80'
+                  : 'bg-[#29120D]/96 border border-amber-700/30'
               }`}
             />
           ))}
+          <div className="col-span-7 text-center text-[9px] font-bold tracking-[0.22em] text-amber-300 pt-0.5 bg-[#1D0B08]/95 rounded">
+            GRILLE IMPÉRIALE · S.P.Y.
+          </div>
         </div>
       </div>
 
@@ -525,7 +636,7 @@ const ClassicSpyGridStage: React.FC<{
             max={60}
             value={offsetX}
             onChange={(e) => setOffsetX(Number(e.target.value))}
-            className="w-full accent-amber-400"
+            className="w-full accent-amber-400 cursor-pointer"
           />
         </label>
         <label className="text-xs font-semibold text-amber-100/85 space-y-1">
@@ -536,7 +647,7 @@ const ClassicSpyGridStage: React.FC<{
             max={30}
             value={angle}
             onChange={(e) => setAngle(Number(e.target.value))}
-            className="w-full accent-amber-400"
+            className="w-full accent-amber-400 cursor-pointer"
           />
         </label>
       </div>
@@ -545,7 +656,7 @@ const ClassicSpyGridStage: React.FC<{
 };
 
 /* ============================================================================
- * MODERN MODE (MYST / 7TH GUEST) 1: TAQUIN IMPÉRIAL 3x3 (Palais & Port)
+ * MODERN MODE 1: TAQUIN IMPÉRIAL 3x3 (Palais & Port)
  * ============================================================================ */
 const CHINESE_DIGITS = ['', '一', '二', '三', '四', '五', '六', '七', '八'];
 
@@ -574,7 +685,6 @@ function createSolvableTaquin(seed: number): (number | null)[] {
     emptyIdx = pick;
   }
 
-  // Ensure it never starts already solved
   const isAlreadySolved = board.every((v, idx) => (idx === 8 ? v === null : v === idx + 1));
   if (isAlreadySolved) {
     board[8] = board[7];
@@ -696,9 +806,9 @@ const TactileSlidingTaquinStage: React.FC<{
 };
 
 /* ============================================================================
- * MODERN MODE (MYST / 7TH GUEST) 2: SERRURE LOGIQUE DU DRAGON (Laverie & Bijouterie)
+ * MODERN MODE 2: SERRURE LOGIQUE DU DRAGON (4 variants vérifiés)
  * ============================================================================ */
-interface LogicRowSpec {
+export interface LogicRowSpec {
   id: string;
   hint: string;
   items: Array<{ label: string; colorHex?: string }>;
@@ -706,42 +816,70 @@ interface LogicRowSpec {
   answerIndex: number;
 }
 
-function buildLogicRows(seed: number): LogicRowSpec[] {
-  const variant = seed % 2;
+export function buildLogicRows(seed: number): LogicRowSpec[] {
+  const variant = ((seed % 4) + 4) % 4;
 
-  const row1: LogicRowSpec =
-    variant === 0
-      ? {
-          id: 'loshu',
-          hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
-          items: [{ label: '4' }, { label: '9' }, { label: '?' }],
-          options: [{ label: '2' }, { label: '3' }, { label: '5' }, { label: '7' }],
-          answerIndex: 0,
-        }
-      : {
-          id: 'loshu',
-          hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
-          items: [{ label: '8' }, { label: '1' }, { label: '?' }],
-          options: [{ label: '4' }, { label: '6' }, { label: '5' }, { label: '9' }],
-          answerIndex: 1,
-        };
+  const row1Choices: LogicRowSpec[] = [
+    {
+      id: 'loshu',
+      hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
+      items: [{ label: '4' }, { label: '9' }, { label: '?' }],
+      options: [{ label: '2' }, { label: '3' }, { label: '5' }, { label: '7' }],
+      answerIndex: 0,
+    },
+    {
+      id: 'loshu',
+      hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
+      items: [{ label: '8' }, { label: '1' }, { label: '?' }],
+      options: [{ label: '4' }, { label: '6' }, { label: '5' }, { label: '9' }],
+      answerIndex: 1,
+    },
+    {
+      id: 'loshu',
+      hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
+      items: [{ label: '6' }, { label: '7' }, { label: '?' }],
+      options: [{ label: '2' }, { label: '3' }, { label: '4' }, { label: '8' }],
+      answerIndex: 0,
+    },
+    {
+      id: 'loshu',
+      hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
+      items: [{ label: '3' }, { label: '5' }, { label: '?' }],
+      options: [{ label: '4' }, { label: '6' }, { label: '8' }, { label: '7' }],
+      answerIndex: 3,
+    },
+  ];
 
-  const row2: LogicRowSpec =
-    variant === 0
-      ? {
-          id: 'suite',
-          hint: 'Suite régulière (+3 à chaque lanterne)',
-          items: [{ label: '2' }, { label: '5' }, { label: '8' }, { label: '?' }],
-          options: [{ label: '10' }, { label: '11' }, { label: '12' }, { label: '14' }],
-          answerIndex: 1,
-        }
-      : {
-          id: 'suite',
-          hint: 'Suite régulière (+4 à chaque lanterne)',
-          items: [{ label: '3' }, { label: '7' }, { label: '11' }, { label: '?' }],
-          options: [{ label: '13' }, { label: '14' }, { label: '15' }, { label: '16' }],
-          answerIndex: 2,
-        };
+  const row2Choices: LogicRowSpec[] = [
+    {
+      id: 'suite',
+      hint: 'Suite régulière (+3 à chaque lanterne)',
+      items: [{ label: '2' }, { label: '5' }, { label: '8' }, { label: '?' }],
+      options: [{ label: '10' }, { label: '11' }, { label: '12' }, { label: '14' }],
+      answerIndex: 1,
+    },
+    {
+      id: 'suite',
+      hint: 'Suite régulière (+4 à chaque lanterne)',
+      items: [{ label: '3' }, { label: '7' }, { label: '11' }, { label: '?' }],
+      options: [{ label: '13' }, { label: '14' }, { label: '15' }, { label: '16' }],
+      answerIndex: 2,
+    },
+    {
+      id: 'suite',
+      hint: 'Suite décroissante (-4 à chaque étape)',
+      items: [{ label: '19' }, { label: '15' }, { label: '11' }, { label: '?' }],
+      options: [{ label: '6' }, { label: '7' }, { label: '8' }, { label: '9' }],
+      answerIndex: 1,
+    },
+    {
+      id: 'suite',
+      hint: 'Doublement impérial (×2 à chaque pas)',
+      items: [{ label: '2' }, { label: '4' }, { label: '8' }, { label: '?' }],
+      options: [{ label: '10' }, { label: '12' }, { label: '16' }, { label: '18' }],
+      answerIndex: 2,
+    },
+  ];
 
   const seals = [
     { label: '龍', colorHex: '#D93829' },
@@ -750,24 +888,38 @@ function buildLogicRows(seed: number): LogicRowSpec[] {
     { label: '風', colorHex: '#2563EB' },
   ];
 
-  const row3: LogicRowSpec =
-    variant === 0
-      ? {
-          id: 'cycle',
-          hint: 'Cycle impérial des 3 éléments (龍 · 玉 · 火)',
-          items: [seals[0], seals[1], seals[2], seals[0], { label: '?' }],
-          options: [seals[0], seals[1], seals[2], seals[3]],
-          answerIndex: 1,
-        }
-      : {
-          id: 'cycle',
-          hint: 'Miroir symétrique du temple',
-          items: [seals[1], seals[2], seals[3], seals[2], { label: '?' }],
-          options: [seals[0], seals[1], seals[2], seals[3]],
-          answerIndex: 1,
-        };
+  const row3Choices: LogicRowSpec[] = [
+    {
+      id: 'cycle',
+      hint: 'Cycle impérial des 3 éléments (龍 · 玉 · 火)',
+      items: [seals[0], seals[1], seals[2], seals[0], { label: '?' }],
+      options: [seals[0], seals[1], seals[2], seals[3]],
+      answerIndex: 1,
+    },
+    {
+      id: 'cycle',
+      hint: 'Miroir symétrique du temple',
+      items: [seals[1], seals[2], seals[3], seals[2], { label: '?' }],
+      options: [seals[0], seals[1], seals[2], seals[3]],
+      answerIndex: 1,
+    },
+    {
+      id: 'cycle',
+      hint: 'Ronde des 3 éléments (火 · 龍 · 風)',
+      items: [seals[2], seals[0], seals[3], seals[2], seals[0], { label: '?' }],
+      options: [seals[0], seals[1], seals[2], seals[3]],
+      answerIndex: 3,
+    },
+    {
+      id: 'cycle',
+      hint: 'Miroir du Pavillon de Jade',
+      items: [seals[0], seals[3], seals[1], seals[3], { label: '?' }],
+      options: [seals[0], seals[1], seals[2], seals[3]],
+      answerIndex: 0,
+    },
+  ];
 
-  return [row1, row2, row3];
+  return [row1Choices[variant], row2Choices[variant], row3Choices[variant]];
 }
 
 const TactileLogicSequenceStage: React.FC<{
@@ -836,7 +988,6 @@ const TactileLogicSequenceStage: React.FC<{
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                {/* Sequence items */}
                 <div className="flex items-center gap-1.5">
                   {row.items.map((it, i) => {
                     const isBlank = it.label === '?';
@@ -864,7 +1015,6 @@ const TactileLogicSequenceStage: React.FC<{
                   })}
                 </div>
 
-                {/* Candidate choice buttons */}
                 <div className="flex items-center gap-1.5">
                   {row.options.map((opt, optIdx) => {
                     const active = picked === optIdx;
@@ -908,7 +1058,7 @@ const TactileLogicSequenceStage: React.FC<{
 };
 
 /* ============================================================================
- * MODERN MODE (MYST / 7TH GUEST) 3: ÉCHIQUIER DES LANTERNES 3x3 (Lights-Out)
+ * MODERN MODE 3: ÉCHIQUIER DES LANTERNES 3x3 (Lights-Out)
  * ============================================================================ */
 function applyCrossToggle(grid: boolean[], idx: number): boolean[] {
   const next = [...grid];
@@ -1008,7 +1158,7 @@ const TactileLightsOutLanternsStage: React.FC<{
 };
 
 /* ============================================================================
- * MODERN MODE (MYST / 7TH GUEST) 4: ASTROLABE OPTIQUE DU SAGE (Temple)
+ * MODERN MODE 4: ASTROLABE OPTIQUE DU SAGE (Temple)
  * ============================================================================ */
 const TactileAstrolabeMirrorStage: React.FC<{
   statement: string;
@@ -1155,17 +1305,116 @@ const TactileAstrolabeMirrorStage: React.FC<{
 };
 
 /* ============================================================================
- * MODERN MODE (MYST / 7TH GUEST) 5: HORLOGERIE DES OMBRES (L'Espion)
+ * MODERN MODE 5: CADRAN DES QUATRE DRAGONS COUPLE (L'Espion) + INDICE BFS
  * ============================================================================ */
+export function applySpyDialMove(
+  rings: [number, number, number],
+  ringIdx: 0 | 1 | 2,
+  dir: 1 | -1,
+): [number, number, number] {
+  const [r0, r1, r2] = rings;
+  if (ringIdx === 0) {
+    return [(r0 + dir + 6) % 6, (r1 + dir + 6) % 6, r2];
+  }
+  if (ringIdx === 1) {
+    return [r0, (r1 + dir + 6) % 6, (r2 + dir * 2 + 12) % 6];
+  }
+  return [(r0 + dir * 2 + 12) % 6, r1, (r2 + dir + 6) % 6];
+}
+
+export function findSpyDialHintMove(
+  start: [number, number, number],
+): { ringIdx: 0 | 1 | 2; dir: 1 | -1; remainingMoves: number } | null {
+  if (start[0] === 0 && start[1] === 0 && start[2] === 0) return null;
+  const encode = (s: [number, number, number]) => `${s[0]},${s[1]},${s[2]}`;
+  const moves: Array<{ ringIdx: 0 | 1 | 2; dir: 1 | -1 }> = [
+    { ringIdx: 0, dir: 1 },
+    { ringIdx: 0, dir: -1 },
+    { ringIdx: 1, dir: 1 },
+    { ringIdx: 1, dir: -1 },
+    { ringIdx: 2, dir: 1 },
+    { ringIdx: 2, dir: -1 },
+  ];
+
+  const queue: Array<{
+    state: [number, number, number];
+    firstMove: { ringIdx: 0 | 1 | 2; dir: 1 | -1 } | null;
+    depth: number;
+  }> = [{ state: start, firstMove: null, depth: 0 }];
+  const visited = new Set<string>([encode(start)]);
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (cur.state[0] === 0 && cur.state[1] === 0 && cur.state[2] === 0 && cur.firstMove) {
+      return { ...cur.firstMove, remainingMoves: cur.depth };
+    }
+    for (const m of moves) {
+      const next = applySpyDialMove(cur.state, m.ringIdx, m.dir);
+      const key = encode(next);
+      if (!visited.has(key)) {
+        visited.add(key);
+        queue.push({
+          state: next,
+          firstMove: cur.firstMove ?? m,
+          depth: cur.depth + 1,
+        });
+      }
+    }
+  }
+  return null;
+}
+
+export function createSolvableSpyDial(seed: number): [number, number, number] {
+  let state: [number, number, number] = [0, 0, 0];
+  let rng = seed || 17;
+  const moves: Array<[number, number, number]> = [
+    [1, 1, 0],
+    [0, 1, 2],
+    [2, 0, 1],
+    [5, 5, 0],
+    [0, 5, 4],
+    [4, 0, 5],
+  ];
+  for (let i = 0; i < 6; i++) {
+    rng = (rng * 1664525 + 1013904223) >>> 0;
+    const m = moves[rng % moves.length];
+    state = [
+      (state[0] + m[0]) % 6,
+      (state[1] + m[1]) % 6,
+      (state[2] + m[2]) % 6,
+    ];
+  }
+  if (state[0] === 0 && state[1] === 0 && state[2] === 0) {
+    state = [1, 2, 2];
+  }
+  return state;
+}
+
 const TactileShadowLanternStage: React.FC<{
   hidingDragon: DragonColor;
   statement: string;
   decoded: boolean;
   onDecode: () => void;
-}> = ({ hidingDragon, decoded, onDecode }) => {
-  const [rotOuter, setRotOuter] = useState(120);
-  const [rotInner, setRotInner] = useState(240);
-  const aligned = rotOuter % 360 === 0 && rotInner % 360 === 0;
+}> = ({ hidingDragon, statement, decoded, onDecode }) => {
+  const initialRings = useMemo(
+    () => createSolvableSpyDial(hashSeed(`${hidingDragon}:${statement}`)),
+    [hidingDragon, statement],
+  );
+  const [rings, setRings] = useState<[number, number, number]>(initialRings);
+  const [moves, setMoves] = useState(0);
+  const [hintMove, setHintMove] = useState<{
+    ringIdx: 0 | 1 | 2;
+    dir: 1 | -1;
+    remainingMoves: number;
+  } | null>(null);
+
+  useEffect(() => {
+    setRings(initialRings);
+    setMoves(0);
+    setHintMove(null);
+  }, [initialRings]);
+
+  const aligned = rings[0] === 0 && rings[1] === 0 && rings[2] === 0;
 
   useEffect(() => {
     if (aligned && !decoded) onDecode();
@@ -1173,112 +1422,184 @@ const TactileShadowLanternStage: React.FC<{
 
   const dragonInfo = DRAGON_INFO[hidingDragon];
 
-  const stepOuter = (delta: number) => {
+  const turnRing = (ringIdx: 0 | 1 | 2, dir: 1 | -1) => {
+    if (aligned) return;
     soundEngine.playStepTick();
-    setRotOuter((prev) => (prev + delta + 360) % 360);
+    setHintMove(null);
+    setRings((curr) => applySpyDialMove(curr, ringIdx, dir));
+    setMoves((m) => m + 1);
   };
-  const stepInner = (delta: number) => {
-    soundEngine.playStepTick();
-    setRotInner((prev) => (prev + delta + 360) % 360);
-  };
+
+  const ringConfigs: Array<{
+    idx: 0 | 1 | 2;
+    label: string;
+    coupling: string;
+    accent: string;
+  }> = [
+    {
+      idx: 0,
+      label: 'Anneau Extérieur',
+      coupling: 'Entraîne le Médian (×1)',
+      accent: 'border-amber-400 text-amber-200',
+    },
+    {
+      idx: 1,
+      label: 'Anneau Médian',
+      coupling: 'Entraîne l’Intérieur (×2)',
+      accent: 'border-red-400 text-red-200',
+    },
+    {
+      idx: 2,
+      label: 'Anneau Intérieur',
+      coupling: 'Entraîne l’Extérieur (×2)',
+      accent: 'border-emerald-400 text-emerald-200',
+    },
+  ];
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between text-xs font-bold text-amber-100/90">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-100/90">
         <span className="flex items-center gap-1.5">
           <Sparkles className="w-4 h-4 text-amber-400" />
-          Horlogerie des Ombres : alignez les 2 engrenages sur 0° pour révéler le Dragon
+          Cadran des Quatre Dragons : alignez les 3 repères sur 0° (engrenages couplés)
         </span>
-        <span className="font-mono-nums text-amber-300">
-          {aligned ? dragonInfo.name.toUpperCase() : 'OMBRES BROUILLÉES'}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono-nums text-amber-300">
+            {aligned
+              ? dragonInfo.name.toUpperCase()
+              : `${moves} coup${moves > 1 ? 's' : ''}`}
+          </span>
+          {!aligned && (
+            <button
+              type="button"
+              onClick={() => setHintMove(findSpyDialHintMove(rings))}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0F766E]/80 hover:bg-[#0F766E] border border-emerald-400/50 text-[11px] text-emerald-100 cursor-pointer"
+              title="Suggérer le prochain meilleur coup"
+            >
+              <Lightbulb className="w-3 h-3" />
+              <span>Indice</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setRings(initialRings);
+              setMoves(0);
+              setHintMove(null);
+            }}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#3C1C14] border border-amber-400/35 text-[11px] text-amber-200 hover:text-white cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Réinitialiser</span>
+          </button>
+        </div>
       </div>
 
-      <div className="relative h-48 rounded-xl border-2 border-amber-500/45 bg-gradient-to-b from-[#3A1912] to-[#230E0A] flex items-center justify-center overflow-hidden">
-        {/* Top alignment pin */}
-        <div className="absolute top-2 text-[10px] font-bold text-amber-300">
-          ▼ 0° ▼
+      {hintMove && !aligned && (
+        <div className="text-xs font-bold text-emerald-200 bg-[#0F3D35]/75 border border-emerald-400/45 rounded-lg px-3 py-1.5">
+          Conseil ({hintMove.remainingMoves} coup{hintMove.remainingMoves > 1 ? 's' : ''} restant
+          {hintMove.remainingMoves > 1 ? 's' : ''}) : tournez{' '}
+          <strong className="text-amber-300">{ringConfigs[hintMove.ringIdx].label}</strong> de{' '}
+          <strong className="text-amber-300">{hintMove.dir === 1 ? '+60°' : '-60°'}</strong>.
+        </div>
+      )}
+
+      <div className="relative h-52 rounded-xl border-2 border-amber-500/45 bg-gradient-to-b from-[#3A1912] to-[#230E0A] flex items-center justify-center overflow-hidden">
+        <div className="absolute top-2 px-2 py-0.5 rounded bg-[#1A0A07] border border-amber-400/50 text-[10px] font-bold text-amber-300">
+          ▼ CIBLE 0° ▼
         </div>
 
-        {/* Glowing Dragon Silhouette */}
         <div
-          className="w-28 h-28 rounded-full flex items-center justify-center font-display font-bold text-center text-sm px-2 border-4 transition-all duration-300 shadow-xl"
+          className="w-24 h-24 rounded-full flex items-center justify-center font-display font-bold text-center text-xs px-2 border-4 transition-all duration-300 shadow-xl"
           style={{
             backgroundColor: aligned ? dragonInfo.hex : '#3D1E17',
             borderColor: aligned ? '#FDE047' : '#78350F',
             color: '#FFFFFF',
-            opacity: aligned ? 1 : 0.35,
+            opacity: aligned ? 1 : 0.4,
           }}
         >
-          {aligned ? dragonInfo.name : '?'}
+          {aligned ? dragonInfo.name : 'SCELLÉ'}
         </div>
 
-        {/* Rotating Brass & Crimson Shadow Masks */}
         <div
-          className="absolute w-40 h-40 rounded-full border-4 border-dashed border-amber-300/80 pointer-events-none transition-transform duration-150"
-          style={{ transform: `rotate(${rotOuter}deg)` }}
+          className={`absolute w-44 h-44 rounded-full border-4 pointer-events-none transition-transform duration-200 ${
+            rings[0] === 0 ? 'border-amber-300' : 'border-amber-500/55 border-dashed'
+          }`}
+          style={{ transform: `rotate(${rings[0] * 60}deg)` }}
         >
-          <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-amber-400 border border-[#291410]" />
+          <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-amber-300 border-2 border-[#291410]" />
         </div>
+
         <div
-          className="absolute w-32 h-32 rounded-full border-4 border-dotted border-red-400/90 pointer-events-none transition-transform duration-150"
-          style={{ transform: `rotate(${rotInner}deg)` }}
+          className={`absolute w-36 h-36 rounded-full border-4 pointer-events-none transition-transform duration-200 ${
+            rings[1] === 0 ? 'border-red-300' : 'border-red-400/65 border-dotted'
+          }`}
+          style={{ transform: `rotate(${rings[1] * 60}deg)` }}
         >
-          <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-red-400 border border-[#291410]" />
+          <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-red-400 border-2 border-[#291410]" />
+        </div>
+
+        <div
+          className={`absolute w-28 h-28 rounded-full border-4 pointer-events-none transition-transform duration-200 ${
+            rings[2] === 0 ? 'border-emerald-300' : 'border-emerald-400/65 border-dashed'
+          }`}
+          style={{ transform: `rotate(${rings[2] * 60}deg)` }}
+        >
+          <span className="absolute -top-2 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#291410]" />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="text-xs font-semibold text-amber-100/85 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span>Roue Extérieure ({rotOuter}°)</span>
-            <button
-              type="button"
-              onClick={() => stepOuter(30)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#4B2318] border border-amber-400/35 text-amber-200 cursor-pointer"
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {ringConfigs.map((cfg) => {
+          const deg = rings[cfg.idx] * 60;
+          const isZero = rings[cfg.idx] === 0;
+          const isHintMinus = hintMove?.ringIdx === cfg.idx && hintMove.dir === -1;
+          const isHintPlus = hintMove?.ringIdx === cfg.idx && hintMove.dir === 1;
+          return (
+            <div
+              key={cfg.idx}
+              className={`rounded-xl border p-2.5 bg-[#1D0B07]/90 space-y-1.5 ${
+                isZero ? 'border-emerald-400/70' : 'border-amber-500/30'
+              }`}
             >
-              <RotateCw className="w-3 h-3" />
-              <span>+30°</span>
-            </button>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={330}
-            step={30}
-            value={rotOuter}
-            onChange={(e) => {
-              soundEngine.playStepTick();
-              setRotOuter(Number(e.target.value));
-            }}
-            className="w-full accent-amber-400"
-          />
-        </div>
-        <div className="text-xs font-semibold text-amber-100/85 space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span>Roue Intérieure ({rotInner}°)</span>
-            <button
-              type="button"
-              onClick={() => stepInner(30)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#4B2318] border border-amber-400/35 text-amber-200 cursor-pointer"
-            >
-              <RotateCw className="w-3 h-3" />
-              <span>+30°</span>
-            </button>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={330}
-            step={30}
-            value={rotInner}
-            onChange={(e) => {
-              soundEngine.playStepTick();
-              setRotInner(Number(e.target.value));
-            }}
-            className="w-full accent-red-500"
-          />
-        </div>
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className={cfg.accent.split(' ')[1]}>{cfg.label}</span>
+                <span className="font-mono-nums text-amber-200">
+                  {deg}°{isZero ? ' ✓' : ''}
+                </span>
+              </div>
+              <div className="text-[10px] text-amber-100/70">{cfg.coupling}</div>
+              <div className="flex gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  disabled={aligned}
+                  onClick={() => turnRing(cfg.idx, -1)}
+                  className={`flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border text-[11px] font-bold text-[#FFF3D6] cursor-pointer disabled:opacity-45 ${
+                    isHintMinus
+                      ? 'bg-emerald-700 border-emerald-300 ring-2 ring-emerald-300'
+                      : 'bg-[#4B2318] hover:bg-[#5E2C1E] border-amber-400/30'
+                  }`}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>-60°</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={aligned}
+                  onClick={() => turnRing(cfg.idx, 1)}
+                  className={`flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border text-[11px] font-bold text-[#FFF3D6] cursor-pointer disabled:opacity-45 ${
+                    isHintPlus
+                      ? 'bg-emerald-700 border-emerald-300 ring-2 ring-emerald-300'
+                      : 'bg-[#4B2318] hover:bg-[#5E2C1E] border-amber-400/30'
+                  }`}
+                >
+                  <RotateCw className="w-3 h-3" />
+                  <span>+60°</span>
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

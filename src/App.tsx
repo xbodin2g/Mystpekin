@@ -1,21 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Camera,
   ChevronDown,
   ChevronUp,
   Compass,
+  Crosshair,
   Dice5,
   Eye,
   HelpCircle,
   Home,
-  Navigation,
+  MapPin,
+  Moon,
   Sparkles,
+  Sun,
   Trophy,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine.ts';
+import { voiceService } from './audio/voiceService.ts';
 import { AccusationModal } from './components/AccusationModal.tsx';
 import { BoxIntroOverlay } from './components/BoxIntroOverlay.tsx';
 import { DeductionDrawer } from './components/DeductionDrawer.tsx';
@@ -32,7 +37,7 @@ import {
   pickAiNextStep,
   pickAiRickshawTarget,
 } from './game/aiAgent.ts';
-import { BOARD_NODES, getStepOptions } from './game/boardGraph.ts';
+import { getReachableDestinations } from './game/boardGraph.ts';
 import { DETECTIVE_PRESETS, DRAGON_INFO, SUSPECTS, WITNESSES } from './game/constants.ts';
 import {
   completeWitnessDecryptionAction,
@@ -40,6 +45,7 @@ import {
   createInitialGameState,
   getActivePlayer,
   moveDragonToNodeAction,
+  moveToTargetNodeAction,
   PlayerSetupConfig,
   resolveIndicCardAction,
   resolveLocationArrivalChoice,
@@ -59,23 +65,14 @@ import {
   Mystery,
   PlayMode,
 } from './game/types.ts';
-import { CameraPreset, PekingBoardCanvas } from './three/PekingBoardCanvas.tsx';
+import {
+  CameraPreset,
+  LightingMode,
+  PekingBoardCanvas,
+} from './three/PekingBoardCanvas.tsx';
 
 const CUSTOM_MYSTERIES_STORAGE_KEY = 'pekin_custom_mysteries_v1';
-
-function getDirectionLabel(fromId: string, toId: string): string {
-  const from = BOARD_NODES[fromId];
-  const to = BOARD_NODES[toId];
-  if (to.label) return to.label;
-  const dx = to.x - from.x;
-  const dz = to.z - from.z;
-  const dirs: string[] = [];
-  if (dz < -0.8) dirs.push('Nord');
-  else if (dz > 0.8) dirs.push('Sud');
-  if (dx < -0.8) dirs.push('Ouest');
-  else if (dx > 0.8) dirs.push('Est');
-  return dirs.length > 0 ? dirs.join('-') : 'Avancer';
-}
+const CUSTOM_WS_URL_STORAGE_KEY = 'pekin_ws_server_url_v1';
 
 export default function App() {
   const [showIntro, setShowIntro] = useState(true);
@@ -105,19 +102,37 @@ export default function App() {
   ]);
 
   const [gameState, setGameState] = useState<GameState | null>(null);
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('orbit');
   const [cameraTrigger, setCameraTrigger] = useState(0);
+  const [autoFollowCamera, setAutoFollowCamera] = useState(true);
+  const [lightingMode, setLightingMode] = useState<LightingMode>('twilight');
+  const [cameraBubbleOpen, setCameraBubbleOpen] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [confirmDragonAccuseNode, setConfirmDragonAccuseNode] = useState<string | null>(null);
+  const [customWsUrl, setCustomWsUrl] = useState<string>(() => {
+    try {
+      return (
+        localStorage.getItem(CUSTOM_WS_URL_STORAGE_KEY) ||
+        ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_WS_SERVER_URL ?? '')
+      );
+    } catch {
+      return '';
+    }
+  });
 
-  // Online WebSocket state
+  // Online WebSocket state + resilient reconnect refs
   const clientIdRef = useRef<string>(
     `cli_${Math.random().toString(36).slice(2, 9)}`,
   );
   const wsRef = useRef<WebSocket | null>(null);
+  const roomCodeRef = useRef<string | null>(null);
+  const onlinePlayerRef = useRef<{ playerName: string; presetId: string } | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const intentionalLeaveRef = useRef(false);
+
   const [onlineState, setOnlineState] = useState<OnlineLobbyState>({
     connected: false,
     roomCode: null,
@@ -127,16 +142,33 @@ export default function App() {
     error: null,
   });
 
+  const handleChangeWsUrl = (val: string) => {
+    setCustomWsUrl(val);
+    try {
+      localStorage.setItem(CUSTOM_WS_URL_STORAGE_KEY, val);
+    } catch {
+      // ignore
+    }
+  };
+
   const connectWebSocket = useCallback((): Promise<WebSocket> => {
     return new Promise((resolve, reject) => {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         resolve(wsRef.current);
         return;
       }
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      const trimmed = customWsUrl.trim();
+      const wsEndpoint = trimmed
+        ? trimmed.startsWith('ws://') || trimmed.startsWith('wss://')
+          ? trimmed
+          : `${trimmed.replace(/^http/, 'ws').replace(/\/$/, '')}/ws`
+        : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`;
+
+      const ws = new WebSocket(wsEndpoint);
+      let settled = false;
       ws.onopen = () => {
         wsRef.current = ws;
+        settled = true;
         setOnlineState((prev) => ({ ...prev, connected: true, error: null }));
         resolve(ws);
       };
@@ -144,9 +176,12 @@ export default function App() {
         setOnlineState((prev) => ({
           ...prev,
           error:
-            'Salon en ligne indisponible (serveur WebSocket requis ; jouez en Solo vs IA ou Passe-manette local hors-ligne / sur GitHub Pages).',
+            'Serveur multijoueur injoignable. Renseignez l’adresse WebSocket d’un serveur Node actif ou jouez en Partie Locale.',
         }));
-        reject(new Error('WS error'));
+        if (!settled) {
+          settled = true;
+          reject(new Error('WS error'));
+        }
       };
       ws.onmessage = (event) => {
         try {
@@ -154,8 +189,10 @@ export default function App() {
           if (msg.type === 'room:error') {
             setOnlineState((prev) => ({ ...prev, error: msg.error }));
           } else if (msg.type === 'room:state') {
+            roomCodeRef.current = msg.room.code;
             setOnlineState((prev) => ({
               ...prev,
+              connected: true,
               roomCode: msg.room.code,
               hostClientId: msg.room.hostClientId,
               members: msg.room.members,
@@ -170,8 +207,72 @@ export default function App() {
         }
       };
       ws.onclose = () => {
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+        }
         setOnlineState((prev) => ({ ...prev, connected: false }));
+        if (!settled) {
+          settled = true;
+          reject(new Error('WS closed before opening'));
+        }
+        if (roomCodeRef.current && !intentionalLeaveRef.current) {
+          if (reconnectTimerRef.current !== null) {
+            window.clearTimeout(reconnectTimerRef.current);
+          }
+          reconnectTimerRef.current = window.setTimeout(() => {
+            reconnectTimerRef.current = null;
+            if (!roomCodeRef.current || intentionalLeaveRef.current) return;
+            void connectWebSocket()
+              .then((newWs) => {
+                if (!roomCodeRef.current) return;
+                newWs.send(
+                  JSON.stringify({
+                    type: 'room:join',
+                    code: roomCodeRef.current,
+                    clientId: clientIdRef.current,
+                    playerName: onlinePlayerRef.current?.playerName ?? 'Détective',
+                    presetId:
+                      onlinePlayerRef.current?.presetId ?? DETECTIVE_PRESETS[0].id,
+                  }),
+                );
+              })
+              .catch(() => {
+                // ignore; retry on next user action if needed
+              });
+          }, 1000);
+        }
       };
+    });
+  }, [customWsUrl]);
+
+  useEffect(() => {
+    return () => {
+      intentionalLeaveRef.current = true;
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+      }
+      wsRef.current?.close();
+    };
+  }, []);
+
+  const leaveOnlineRoom = useCallback(() => {
+    intentionalLeaveRef.current = true;
+    roomCodeRef.current = null;
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    setOnlineState({
+      connected: false,
+      roomCode: null,
+      hostClientId: null,
+      clientId: clientIdRef.current,
+      members: [],
+      error: null,
     });
   }, []);
 
@@ -195,11 +296,14 @@ export default function App() {
       players: setupPlayers,
     });
     setGameState(initial);
-    setCameraPreset('overview');
+    setCameraPreset('orbit');
+    setAutoFollowCamera(true);
     setCameraTrigger((t) => t + 1);
   };
 
   const handleCreateOnlineRoom = async (playerName: string, presetId: string) => {
+    intentionalLeaveRef.current = false;
+    onlinePlayerRef.current = { playerName, presetId };
     try {
       const ws = await connectWebSocket();
       ws.send(
@@ -222,6 +326,8 @@ export default function App() {
     playerName: string,
     presetId: string,
   ) => {
+    intentionalLeaveRef.current = false;
+    onlinePlayerRef.current = { playerName, presetId };
     try {
       const ws = await connectWebSocket();
       ws.send(
@@ -238,10 +344,30 @@ export default function App() {
     }
   };
 
-  const sendOnlineAction = (action: string, payload: Record<string, unknown> = {}) => {
-    wsRef.current?.send(
-      JSON.stringify({ type: 'game:action', action, ...payload }),
-    );
+  const sendOnlineAction = async (
+    action: string,
+    payload: Record<string, unknown> = {},
+  ) => {
+    try {
+      let ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        ws = await connectWebSocket();
+        if (roomCodeRef.current) {
+          ws.send(
+            JSON.stringify({
+              type: 'room:join',
+              code: roomCodeRef.current,
+              clientId: clientIdRef.current,
+              playerName: onlinePlayerRef.current?.playerName ?? 'Détective',
+              presetId: onlinePlayerRef.current?.presetId ?? DETECTIVE_PRESETS[0].id,
+            }),
+          );
+        }
+      }
+      ws.send(JSON.stringify({ type: 'game:action', action, ...payload }));
+    } catch {
+      // error stored in onlineState
+    }
   };
 
   // Determine whether the local user controls the current active player
@@ -325,13 +451,13 @@ export default function App() {
     }
   };
 
-  const dispatchStepToNode = (nodeId: string) => {
+  const dispatchMoveToTarget = (nodeId: string) => {
     if (!gameState || !canLocalInteract) return;
     soundEngine.playRickshawBell();
     if (gameState.playMode === 'online') {
-      sendOnlineAction('stepToNode', { nodeId });
+      sendOnlineAction('moveToTargetNode', { nodeId });
     } else {
-      setGameState((s) => (s ? stepToNodeAction(s, nodeId) : s));
+      setGameState((s) => (s ? moveToTargetNodeAction(s, nodeId) : s));
     }
   };
 
@@ -431,13 +557,14 @@ export default function App() {
     return getActivePlayer(gameState);
   }, [gameState]);
 
-  const stepOptions = useMemo(() => {
+  const reachableTargets = useMemo(() => {
     if (!gameState || gameState.phase !== 'CHOOSING_PATH' || !activePlayer) {
-      return { openNeighbors: [], dragonNeighbors: [] };
+      return [];
     }
-    return getStepOptions(
+    return getReachableDestinations(
       activePlayer.nodeId,
       activePlayer.previousNodeId,
+      gameState.remainingSteps,
       gameState.dragons,
     );
   }, [gameState, activePlayer]);
@@ -467,6 +594,8 @@ export default function App() {
           onChangePlayers={setSetupPlayers}
           onStartLocalGame={handleStartLocalGame}
           onlineState={onlineState}
+          customWsUrl={customWsUrl}
+          onChangeCustomWsUrl={handleChangeWsUrl}
           onCreateOnlineRoom={handleCreateOnlineRoom}
           onJoinOnlineRoom={handleJoinOnlineRoom}
           onOnlineAddBot={() =>
@@ -475,9 +604,17 @@ export default function App() {
           onOnlineRemoveBot={(botId) =>
             wsRef.current?.send(JSON.stringify({ type: 'room:remove_bot', botId }))
           }
-          onOnlineStartGame={() =>
-            wsRef.current?.send(JSON.stringify({ type: 'room:start' }))
-          }
+          onOnlineStartGame={() => {
+            if (wsRef.current?.readyState === WebSocket.OPEN) {
+              wsRef.current.send(
+                JSON.stringify({
+                  type: 'room:start',
+                  mystery: selectedMystery,
+                  decryptionMode,
+                }),
+              );
+            }
+          }}
         />
         <OfflineIndicator />
       </>
@@ -486,7 +623,19 @@ export default function App() {
 
   const toggleMute = () => {
     soundEngine.muted = !muted;
+    if (!muted) {
+      voiceService.stop();
+    }
     setMuted(!muted);
+  };
+
+  const handleReturnToMenu = () => {
+    voiceService.stop();
+    if (gameState.playMode === 'online') {
+      leaveOnlineRoom();
+    }
+    setGameState(null);
+    setDrawerOpen(false);
   };
 
   const remainingForLocal =
@@ -494,30 +643,41 @@ export default function App() {
       ? SUSPECTS.length - localNotebookPlayer.eliminatedSuspectIds.length
       : 12;
 
+  const cameraLabels: Record<CameraPreset, string> = {
+    orbit: 'Orbite',
+    zenith: 'Zénith',
+    follow: 'Suivi',
+    overview: 'Ensemble',
+  };
+
+  const witnessTargets = reachableTargets.filter((t) => t.kind === 'witness');
+  const dragonTargets = reachableTargets.filter((t) => t.kind === 'dragon');
+  const exactCount = reachableTargets.filter((t) => t.kind === 'exact').length;
+
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#22110E] select-none">
-      {/* FULLSCREEN 3D CEL-SHADED BOARD CANVAS */}
+    <div className="relative w-screen h-dvh overflow-hidden bg-[#22110E] select-none">
+      {/* FULLSCREEN 3D BOARD CANVAS */}
       <PekingBoardCanvas
         gameState={gameState}
         cameraPreset={cameraPreset}
         cameraTrigger={cameraTrigger}
+        autoFollowCamera={autoFollowCamera}
+        lightingMode={lightingMode}
         canLocalInteract={canLocalInteract}
-        onSelectNextNode={dispatchStepToNode}
+        onRollDiceClick={dispatchRollDice}
+        onSelectTargetNode={dispatchMoveToTarget}
         onSelectAccuseDragon={(dNodeId) => setConfirmDragonAccuseNode(dNodeId)}
         onSelectRickshawTarget={dispatchRickshawTeleport}
         onSelectDragonTarget={dispatchMoveDragonToNode}
         onSelectDragonToMove={dispatchSelectDragonToMove}
       />
 
-      {/* TOP COMPACT BAR (Solid/semi-opaque, zero backdrop-blur over WebGL!) */}
-      <header className="fixed top-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#2D1611]/95 border-2 border-amber-400/45 shadow-xl">
+      {/* TOP COMPACT BAR */}
+      <header className="fixed top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-20 flex flex-wrap items-center justify-between gap-2.5 pointer-events-none">
+        <div className="pointer-events-auto flex items-center gap-3 px-3.5 py-2 rounded-xl bg-[#2D1611]/95 border-2 border-amber-400/45 shadow-xl">
           <button
             type="button"
-            onClick={() => {
-              setGameState(null);
-              setDrawerOpen(false);
-            }}
+            onClick={handleReturnToMenu}
             className="p-1.5 rounded-lg text-amber-200/85 hover:text-white hover:bg-amber-500/20 transition-colors cursor-pointer"
             title="Retour au menu"
           >
@@ -536,7 +696,7 @@ export default function App() {
                 </>
               )}
             </div>
-            <div className="font-display text-sm font-bold text-[#FFF3D6] truncate max-w-[260px] sm:max-w-sm">
+            <div className="font-display text-xs sm:text-sm font-bold text-[#FFF3D6] truncate max-w-[190px] sm:max-w-sm">
               {gameState.mystery.title}
             </div>
           </div>
@@ -572,6 +732,24 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() =>
+              setLightingMode((m) => (m === 'twilight' ? 'day' : 'twilight'))
+            }
+            className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
+            title={
+              lightingMode === 'twilight'
+                ? 'Passer en lumière du jour'
+                : 'Passer en mode crépuscule'
+            }
+          >
+            {lightingMode === 'twilight' ? (
+              <Sun className="w-4 h-4 text-amber-300" />
+            ) : (
+              <Moon className="w-4 h-4 text-sky-300" />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setRulesOpen(true)}
             className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
             title="Règles rapides"
@@ -590,12 +768,111 @@ export default function App() {
       </header>
       <OfflineIndicator />
 
+      {/* COLLAPSIBLE FLOATING SIDE CAMERA BUBBLE */}
+      <aside className="fixed top-20 right-3 sm:right-4 z-20 flex flex-col items-end gap-2 pointer-events-none">
+        <button
+          type="button"
+          onClick={() => setCameraBubbleOpen((o) => !o)}
+          className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#2D1611]/95 hover:bg-[#3B1D16] border-2 border-amber-400/50 text-xs font-bold text-[#FFF3D6] shadow-xl transition-colors cursor-pointer"
+          title="Paramètres de vue 3D"
+        >
+          <Camera className="w-4 h-4 text-amber-300" />
+          <span>Vue · {cameraLabels[cameraPreset]}</span>
+          {cameraBubbleOpen ? (
+            <ChevronUp className="w-3.5 h-3.5 text-amber-300" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-amber-300" />
+          )}
+        </button>
+
+        {cameraBubbleOpen && (
+          <div className="pointer-events-auto w-56 rounded-2xl bd-panel border-amber-400/55 bg-[#2D1611]/96 p-3.5 shadow-2xl space-y-3">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+              Mode de Caméra
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['orbit', 'zenith', 'follow', 'overview'] as CameraPreset[]).map(
+                (preset) => {
+                  const active = cameraPreset === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setCameraPreset(preset);
+                        setCameraTrigger((t) => t + 1);
+                      }}
+                      className={`py-2 px-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-amber-400 text-[#291410] border-amber-200 shadow'
+                          : 'bg-[#1D0C08]/80 text-amber-100/85 border-amber-500/25 hover:border-amber-400/60'
+                      }`}
+                    >
+                      {cameraLabels[preset]}
+                    </button>
+                  );
+                },
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-amber-500/20 space-y-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setLightingMode((m) => (m === 'twilight' ? 'day' : 'twilight'))
+                }
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                  lightingMode === 'twilight'
+                    ? 'bg-indigo-950/60 border-amber-400/60 text-amber-200'
+                    : 'bg-sky-800/45 border-sky-300/60 text-sky-100'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {lightingMode === 'twilight' ? (
+                    <Moon className="w-3.5 h-3.5 text-amber-300" />
+                  ) : (
+                    <Sun className="w-3.5 h-3.5 text-yellow-300" />
+                  )}
+                  <span>Lumière</span>
+                </span>
+                <span>{lightingMode === 'twilight' ? 'CRÉPUSCULE' : 'JOUR'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAutoFollowCamera((a) => !a);
+                  setCameraTrigger((t) => t + 1);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                  autoFollowCamera
+                    ? 'bg-emerald-700/35 border-emerald-400/70 text-emerald-200'
+                    : 'bg-[#1D0C08]/80 border-amber-500/25 text-amber-100/70'
+                }`}
+              >
+                <span>Recentrage auto</span>
+                <span>{autoFollowCamera ? 'ACTIF' : 'MANUEL'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCameraTrigger((t) => t + 1)}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/40 text-white text-xs font-bold cursor-pointer shadow"
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Recentrer maintenant</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </aside>
+
       {/* UNIFIED COLLAPSIBLE BOTTOM CONTROL DOCK */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(920px,95vw)] flex flex-col items-center pointer-events-none">
+      <div className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(920px,95vw)] flex flex-col items-center pointer-events-none">
         <button
           type="button"
           onClick={() => setDockCollapsed((c) => !c)}
-          className="pointer-events-auto mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-t-lg bg-[#2D1611]/95 border-2 border-b-0 border-amber-400/45 text-[11px] font-bold text-amber-200 hover:text-white cursor-pointer"
+          className="pointer-events-auto mb-1 inline-flex items-center gap-1.5 px-3 py-1 rounded-t-lg bg-[#2D1611]/95 border-2 border-b-0 border-amber-400/45 text-[11px] font-bold text-amber-200 hover:text-white cursor-pointer"
         >
           {dockCollapsed ? (
             <>
@@ -612,8 +889,8 @@ export default function App() {
 
         {!dockCollapsed && activePlayer && (
           <div className="pointer-events-auto w-full rounded-2xl bd-panel bg-[#2D1611]/96 border-amber-400/50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            {/* Left: Active Turn Info + Directional/Dice Controls */}
-            <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+            {/* Left: Active Turn Info + Roll / Direct Reachable Targets */}
+            <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[240px]">
               <div className="flex items-center gap-2.5 pr-3 border-r border-amber-300/20">
                 <span
                   className="w-3.5 h-3.5 rounded-full border border-white/50 shrink-0"
@@ -629,11 +906,11 @@ export default function App() {
                       : !canLocalInteract
                         ? 'Tour d’un autre joueur...'
                         : gameState.phase === 'ROLL_DICE'
-                          ? 'Lancez le dé pour circuler'
+                          ? 'Cliquez sur le dé en bois ou le bouton'
                           : gameState.phase === 'CHOOSING_PATH'
-                            ? `Choisissez une direction (${gameState.remainingSteps} pas restant${gameState.remainingSteps > 1 ? 's' : ''})`
+                            ? 'Touchez une case haloée pour vous y rendre'
                             : gameState.phase === 'PICK_RICKSHAW_TARGET'
-                              ? 'Cliquez sur n’importe quelle case verte sur le plateau'
+                              ? 'Touchez une destination verte sur le plateau'
                               : gameState.phase === 'MOVE_DRAGON_TARGET'
                                 ? 'Sélectionnez un Dragon puis un Carreau orange'
                                 : 'Enquête en cours'}
@@ -653,31 +930,33 @@ export default function App() {
                 </button>
               )}
 
-              {/* Directional Step Buttons at Crossroads (doubles 3D arrow clicks!) */}
+              {/* Reachable Summary + Direct Tap Shortcuts for Witness Buildings & Dragons */}
               {canLocalInteract && gameState.phase === 'CHOOSING_PATH' && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-mono-nums text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 mr-1">
-                    Dé: {gameState.diceValue} · Reste: {gameState.remainingSteps}
+                    Dé : {gameState.diceValue} · {exactCount} cases
                   </span>
-                  {stepOptions.openNeighbors.map((nId) => (
+                  {witnessTargets.map((t) => (
                     <button
-                      key={nId}
+                      key={t.nodeId}
                       type="button"
-                      onClick={() => dispatchStepToNode(nId)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#291410] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shadow"
+                      onClick={() => dispatchMoveToTarget(t.nodeId)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-[#0B2926] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shadow"
                     >
-                      <Navigation className="w-3.5 h-3.5" />
-                      <span>{getDirectionLabel(activePlayer.nodeId, nId)}</span>
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span>
+                        {WITNESSES[t.nodeId as keyof typeof WITNESSES]?.locationName ?? t.nodeId}
+                      </span>
                     </button>
                   ))}
-                  {stepOptions.dragonNeighbors.map((dn) => (
+                  {dragonTargets.map((dn) => (
                     <button
                       key={dn.nodeId}
                       type="button"
                       onClick={() => setConfirmDragonAccuseNode(dn.nodeId)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <span>Accuser ({DRAGON_INFO[dn.dragon].name})</span>
+                      <span>Accuser ({dn.dragon ? DRAGON_INFO[dn.dragon].name : 'Dragon'})</span>
                     </button>
                   ))}
                 </div>
@@ -704,39 +983,8 @@ export default function App() {
               )}
             </div>
 
-            {/* Right: Camera Presets + Deduction Notebook Toggle */}
+            {/* Right: Deduction Notebook Toggle */}
             <div className="flex items-center gap-2 shrink-0">
-              <div className="hidden sm:flex items-center gap-1 p-1 rounded-lg bg-[#1A0B08]/75 border border-amber-400/25">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCameraPreset('overview');
-                    setCameraTrigger((t) => t + 1);
-                  }}
-                  className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                    cameraPreset === 'overview'
-                      ? 'bg-amber-500/30 text-[#FFF3D6]'
-                      : 'text-amber-200/70 hover:text-white'
-                  }`}
-                >
-                  Vue Pékin
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCameraPreset('follow');
-                    setCameraTrigger((t) => t + 1);
-                  }}
-                  className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
-                    cameraPreset === 'follow'
-                      ? 'bg-amber-500/30 text-[#FFF3D6]'
-                      : 'text-amber-200/70 hover:text-white'
-                  }`}
-                >
-                  Suivre Pion
-                </button>
-              </div>
-
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
@@ -752,8 +1000,8 @@ export default function App() {
 
       {/* PASS-THE-DEVICE PRIVACY SCREEN (Passe-manette local) */}
       {gameState.phase === 'PASS_DEVICE' && activePlayer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A0B08]/95 p-6">
-          <div className="max-w-md w-full rounded-2xl bd-panel border-amber-400/55 bg-[#291410] p-7 text-center space-y-4">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#1A0B08]/95 p-4 overflow-y-auto pekin-scroll">
+          <div className="max-w-md w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-amber-400/55 bg-[#291410] p-6 sm:p-7 text-center space-y-4 my-auto">
             <div
               className="w-12 h-12 rounded-full mx-auto flex items-center justify-center border-2 border-amber-200/70 shadow-lg"
               style={{ backgroundColor: activePlayer.colorHex }}
@@ -785,8 +1033,8 @@ export default function App() {
       {canLocalInteract &&
         gameState.phase === 'ARRIVED_LOCATION_CHOICE' &&
         gameState.activeWitnessId && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A0B08]/75 p-4">
-            <div className="max-w-md w-full rounded-2xl bd-panel border-amber-400/55 bg-[#291410] p-6 space-y-4">
+          <div className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-[#1A0B08]/75 p-3 sm:p-4 overflow-y-auto pekin-scroll">
+            <div className="max-w-md w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-amber-400/55 bg-[#291410] p-6 space-y-4 my-auto">
               <div className="text-xs font-bold text-amber-300">
                 Étape à {WITNESSES[gameState.activeWitnessId].locationName} ·{' '}
                 <span className="font-mono-nums">
@@ -824,8 +1072,8 @@ export default function App() {
       {canLocalInteract &&
         gameState.phase === 'INDIC_CARD_MODAL' &&
         gameState.activeIndicCard && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A0B08]/80 p-4">
-            <div className="max-w-md w-full rounded-2xl bd-panel border-red-400/80 bg-[#3B1312] p-4 shadow-2xl text-center space-y-4">
+          <div className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-[#1A0B08]/80 p-3 sm:p-4 overflow-y-auto pekin-scroll">
+            <div className="max-w-md w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-red-400/80 bg-[#3B1312] p-4 shadow-2xl text-center space-y-4 my-auto">
               <div className="bd-paper rounded-xl p-6 space-y-3">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#D93829] text-white text-xs font-bold tracking-wide">
                   <Sparkles className="w-3.5 h-3.5" />
@@ -851,8 +1099,8 @@ export default function App() {
 
       {/* CONFIRM DRAGON ACCUSATION DIALOG */}
       {confirmDragonAccuseNode && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1A0B08]/80 p-4">
-          <div className="max-w-sm w-full rounded-2xl bd-panel border-red-400/60 bg-[#291410] p-6 space-y-4">
+        <div className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-[#1A0B08]/80 p-3 sm:p-4 overflow-y-auto pekin-scroll">
+          <div className="max-w-sm w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-red-400/60 bg-[#291410] p-6 space-y-4 my-auto">
             <h3 className="font-display text-xl font-bold text-[#FFF3D6]">
               Tenter l’accusation finale ?
             </h3>
@@ -888,9 +1136,13 @@ export default function App() {
             witnessId={gameState.activeWitnessId}
             clue={gameState.mystery.clues[gameState.activeWitnessId]}
             initialMode={gameState.decryptionMode}
-            onSwitchMode={(mode) =>
-              setGameState((s) => (s ? { ...s, decryptionMode: mode } : s))
-            }
+            onSwitchMode={(mode) => {
+              if (gameState.playMode === 'online') {
+                void sendOnlineAction('switchDecryptMode', { mode });
+              } else {
+                setGameState((s) => (s ? { ...s, decryptionMode: mode } : s));
+              }
+            }}
             onComplete={dispatchCompleteDecrypt}
           />
         )}
@@ -941,8 +1193,8 @@ export default function App() {
 
       {/* QUICK RULES MODAL */}
       {rulesOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A0B08]/85 p-4">
-          <div className="max-w-xl w-full rounded-2xl bd-panel border-amber-400/50 bg-[#291410] p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#1A0B08]/85 p-3 sm:p-4 overflow-y-auto pekin-scroll">
+          <div className="max-w-xl w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-amber-400/50 bg-[#291410] p-6 space-y-4 my-auto">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-2xl font-bold text-[#FFF3D6] flex items-center gap-2">
                 <Compass className="w-5 h-5 text-amber-400" />
@@ -958,8 +1210,9 @@ export default function App() {
             </div>
             <ul className="space-y-2 text-sm text-amber-100/90 list-disc pl-5">
               <li>
-                <strong>Déplacement en pousse-pousse</strong> : Lancez le dé et choisissez
-                votre direction à chaque carrefour (sans demi-tour dans le même tour).
+                <strong>Déplacement direct en pousse-pousse</strong> : Lancez le dé en bois et
+                touchez directement n’importe quelle case illuminée d’un halo doré, bleu-jade
+                (témoin) ou rouge (dragon) pour vous y rendre.
               </li>
               <li>
                 <strong>8 Témoins</strong> : 6 Citoyens donnent un indice physique (mais
@@ -984,8 +1237,8 @@ export default function App() {
 
       {/* GAME OVER SUMMARY MODAL */}
       {gameState.phase === 'GAME_OVER' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A0B08]/92 p-4">
-          <div className="max-w-lg w-full rounded-2xl bd-panel border-amber-400/60 bg-[#291410] p-6 space-y-5">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#1A0B08]/92 p-3 sm:p-4 overflow-y-auto pekin-scroll">
+          <div className="max-w-lg w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-amber-400/60 bg-[#291410] p-6 space-y-5 my-auto">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-xl bg-amber-500/20 border-2 border-amber-400/60 flex items-center justify-center">
                 <Trophy className="w-6 h-6 text-amber-300" />
@@ -1043,10 +1296,7 @@ export default function App() {
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setGameState(null);
-                  setDrawerOpen(false);
-                }}
+                onClick={handleReturnToMenu}
                 className="flex-1 py-3 rounded-xl bg-[#4B2318] hover:bg-[#5E2C1E] border border-amber-400/35 text-[#FFF3D6] font-bold text-sm cursor-pointer"
               >
                 Choisir une autre énigme

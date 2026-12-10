@@ -29,9 +29,9 @@ export default defineConfig(() => {
           name: 'Les Mystères de Pékin — Édition 3D',
           short_name: 'Pékin 3D',
           description:
-            "Menez l'enquête dans un Pékin crépusculaire en 3D cel-shading : interrogez les 8 témoins, décodez leurs indices, déjouez les Dragons chinois et démasquez le coupable.",
-          theme_color: '#121624',
-          background_color: '#121624',
+            "Menez l'enquête dans un Pékin crépusculaire en 3D illustrée : interrogez les 8 témoins, décodez leurs indices, déjouez les Dragons chinois et démasquez le coupable.",
+          theme_color: '#22110E',
+          background_color: '#22110E',
           display: 'standalone',
           orientation: 'any',
           start_url: './',

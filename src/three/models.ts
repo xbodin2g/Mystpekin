@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import boardCourtyardUrl from '../assets/images/board_peking_courtyards_1796907500002.jpg';
+import boxArtUrl from '../assets/images/box_art_restored_1796894144959.jpg';
 import tileRoofUrl from '../assets/images/tile_roof_bd_texture_1796907500852.jpg';
 import woodFacadeUrl from '../assets/images/wood_facade_bd_texture_1796907501310.jpg';
-import { BOARD_NODES } from '../game/boardGraph.ts';
+import { BOARD_NODES, ROAD_SPLINES } from '../game/boardGraph.ts';
 import { DRAGON_INFO, WITNESSES } from '../game/constants.ts';
 import { DragonColor, LocationId } from '../game/types.ts';
 import { addInkOutline, createToonMaterial } from './celMaterials.ts';
@@ -39,8 +40,8 @@ function roundRect(
 /**
  * Generates a rich 2048x2048 Franco-Belge BD illustrated board surface texture:
  * - Hand-inked Peking courtyard neighborhoods, trees, market stalls & blue canal
- * - Classic MB crimson-outlined ivory street boulevards with stepped tiles
- * - Illustrated red diamond tiles, 4 Pousse-Pousse medallions, central PÉKIN roundel, and Chinese fretwork frame
+ * - Smooth sinuous crimson-outlined ivory street boulevards following ROAD_SPLINES
+ * - Red diamond tiles, 4 Pousse-Pousse medallions, central box-art PÉKIN roundel, and Chinese fretwork frame
  */
 export function createBoardSurfaceTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const size = 2048;
@@ -59,6 +60,20 @@ export function createBoardSurfaceTexture(maxAnisotropy: number): THREE.CanvasTe
   });
 
   let bgImgLoaded: HTMLImageElement | null = null;
+  let boxArtLoaded: HTMLImageElement | null = null;
+
+  const traceSmoothSpline = (pts: Array<{ px: number; py: number }>) => {
+    if (pts.length < 2) return;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].px, pts[0].py);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i].px + pts[i + 1].px) * 0.5;
+      const my = (pts[i].py + pts[i + 1].py) * 0.5;
+      ctx.quadraticCurveTo(pts[i].px, pts[i].py, mx, my);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.px, last.py);
+  };
 
   const paintBoard = () => {
     // 1. Warm BD parchment base
@@ -82,7 +97,6 @@ export function createBoardSurfaceTexture(maxAnisotropy: number): THREE.CanvasTe
       ctx.globalAlpha = 0.94;
       ctx.drawImage(bgImgLoaded, 40, 40, size - 80, size - 80);
       ctx.restore();
-      // Subtle warm parchment glaze so streets stay crisp
       ctx.fillStyle = 'rgba(245, 232, 199, 0.14)';
       ctx.fillRect(40, 40, size - 80, size - 80);
     }
@@ -122,59 +136,55 @@ export function createBoardSurfaceTexture(maxAnisotropy: number): THREE.CanvasTe
     ctx.stroke();
     ctx.restore();
 
-    // 4. Streets along every edge of BOARD_NODES (crimson ink border + ivory stepped avenue)
-    const drawnEdges = new Set<string>();
-    const edgeList: Array<{ p1: { px: number; py: number }; p2: { px: number; py: number } }> = [];
+    // 4. Sinuous Peking Streets rendered as smooth quadratic splines along ROAD_SPLINES
+    const splinePtsList = ROAD_SPLINES.map((chain) =>
+      chain.map((id) => toPx(BOARD_NODES[id].x, BOARD_NODES[id].z)),
+    );
 
-    Object.values(BOARD_NODES).forEach((node) => {
-      const p1 = toPx(node.x, node.z);
-      node.neighbors.forEach((nId) => {
-        const key = [node.id, nId].sort().join('--');
-        if (drawnEdges.has(key)) return;
-        drawnEdges.add(key);
-        const other = BOARD_NODES[nId];
-        const p2 = toPx(other.x, other.z);
-        edgeList.push({ p1, p2 });
-      });
-    });
-
-    // Outer ink casing
     ctx.save();
     ctx.lineCap = 'round';
-    edgeList.forEach(({ p1, p2 }) => {
-      ctx.beginPath();
-      ctx.moveTo(p1.px, p1.py);
-      ctx.lineTo(p2.px, p2.py);
+    ctx.lineJoin = 'round';
+
+    // Outer crimson ink casing
+    splinePtsList.forEach((pts) => {
+      traceSmoothSpline(pts);
       ctx.strokeStyle = '#991B1B';
       ctx.lineWidth = 96;
       ctx.stroke();
     });
 
-    // Ivory road fill
-    edgeList.forEach(({ p1, p2 }) => {
-      ctx.beginPath();
-      ctx.moveTo(p1.px, p1.py);
-      ctx.lineTo(p2.px, p2.py);
+    // Warm ivory curved boulevard fill
+    splinePtsList.forEach((pts) => {
+      traceSmoothSpline(pts);
       ctx.strokeStyle = '#FBF2DC';
       ctx.lineWidth = 80;
       ctx.stroke();
     });
 
-    // Subtle step divider ticks halfway between adjacent nodes
-    edgeList.forEach(({ p1, p2 }) => {
-      const mx = (p1.px + p2.px) * 0.5;
-      const my = (p1.py + p2.py) * 0.5;
-      const dx = p2.px - p1.px;
-      const dy = p2.py - p1.py;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = (-dy / len) * 38;
-      const ny = (dx / len) * 38;
-      ctx.beginPath();
-      ctx.moveTo(mx - nx, my - ny);
-      ctx.lineTo(mx + nx, my + ny);
-      ctx.strokeStyle = '#B91C1C';
-      ctx.lineWidth = 4;
-      ctx.stroke();
+    // Subtle stone step divider ticks halfway between adjacent nodes
+    const drawnTicks = new Set<string>();
+    Object.values(BOARD_NODES).forEach((node) => {
+      const p1 = toPx(node.x, node.z);
+      node.neighbors.forEach((nId) => {
+        const key = [node.id, nId].sort().join('--');
+        if (drawnTicks.has(key)) return;
+        drawnTicks.add(key);
+        const other = BOARD_NODES[nId];
+        const p2 = toPx(other.x, other.z);
+        const mx = (p1.px + p2.px) * 0.5;
+        const my = (p1.py + p2.py) * 0.5;
+        const dx = p2.px - p1.px;
+        const dy = p2.py - p1.py;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / len) * 34;
+        const ny = (dx / len) * 34;
+        ctx.beginPath();
+        ctx.moveTo(mx - nx, my - ny);
+        ctx.lineTo(mx + nx, my + ny);
+        ctx.strokeStyle = 'rgba(185, 28, 28, 0.65)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      });
     });
     ctx.restore();
 
@@ -224,45 +234,67 @@ export function createBoardSurfaceTexture(maxAnisotropy: number): THREE.CanvasTe
       }
     });
 
-    // 6. Central "LES MYSTÈRES DE PÉKIN" Medallion
+    // 6. Central Circular Logo cropped directly from the restored Box Art medallion
     const c = toPx(0, 0);
+    const logoRadius = 136;
     ctx.save();
     ctx.beginPath();
-    ctx.arc(c.px, c.py, 134, 0, Math.PI * 2);
-    ctx.fillStyle = '#1B3B8B';
+    ctx.arc(c.px, c.py, logoRadius + 10, 0, Math.PI * 2);
+    ctx.fillStyle = '#1E100B';
     ctx.fill();
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = '#EAB308';
-    ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(c.px, c.py, 90, 0, Math.PI * 2);
-    ctx.fillStyle = '#FDE68A';
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#D93829';
-    ctx.stroke();
+    ctx.arc(c.px, c.py, logoRadius, 0, Math.PI * 2);
+    ctx.clip();
 
-    // Inner miniature Peking avenue motif
-    ctx.fillStyle = '#D97706';
-    ctx.beginPath();
-    ctx.moveTo(c.px - 62, c.py + 58);
-    ctx.lineTo(c.px - 16, c.py - 12);
-    ctx.lineTo(c.px + 16, c.py - 12);
-    ctx.lineTo(c.px + 62, c.py + 58);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#F59E0B';
-    ctx.font = 'bold 24px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('LES MYSTÈRES', c.px, c.py - 108);
-    ctx.font = 'bold 28px Georgia, serif';
-    ctx.fillText('DE PÉKIN', c.px, c.py + 108);
+    if (boxArtLoaded && boxArtLoaded.width > 0) {
+      // Exact circular medallion crop from box_art_restored_1796894144959.jpg
+      const cropCx = boxArtLoaded.width * 0.5007;
+      const cropCy = boxArtLoaded.height * 0.4765;
+      const cropR = boxArtLoaded.height * 0.342;
+      ctx.drawImage(
+        boxArtLoaded,
+        cropCx - cropR,
+        cropCy - cropR,
+        cropR * 2,
+        cropR * 2,
+        c.px - logoRadius,
+        c.py - logoRadius,
+        logoRadius * 2,
+        logoRadius * 2,
+      );
+    } else {
+      ctx.fillStyle = '#7F1D1D';
+      ctx.fillRect(
+        c.px - logoRadius,
+        c.py - logoRadius,
+        logoRadius * 2,
+        logoRadius * 2,
+      );
+      ctx.fillStyle = '#FDE047';
+      ctx.font = 'bold 28px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('LES MYSTÈRES', c.px, c.py - 18);
+      ctx.fillText('DE PÉKIN', c.px, c.py + 18);
+    }
     ctx.restore();
 
-    // 7. Outer Emerald + Crimson Chinese Fretwork Frame (matching 1993 MB Board!)
+    // Crisp gilded rim around the circular center logo
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(c.px, c.py, logoRadius, 0, Math.PI * 2);
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = '#F59E0B';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(c.px, c.py, logoRadius + 6, 0, Math.PI * 2);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#0F172A';
+    ctx.stroke();
+    ctx.restore();
+
+    // 7. Outer Emerald + Crimson Chinese Fretwork Frame
     ctx.strokeStyle = '#14532D';
     ctx.lineWidth = 38;
     ctx.strokeRect(19, 19, size - 38, size - 38);
@@ -281,6 +313,10 @@ export function createBoardSurfaceTexture(maxAnisotropy: number): THREE.CanvasTe
   paintBoard();
   loadSharedImage(boardCourtyardUrl, (img) => {
     bgImgLoaded = img;
+    paintBoard();
+  });
+  loadSharedImage(boxArtUrl, (img) => {
+    boxArtLoaded = img;
     paintBoard();
   });
 
@@ -736,7 +772,7 @@ export function buildWitnessBuildingMesh(
     group.add(southSign);
   }
 
-  // 7. Hanging Warm Red Street Lanterns flanking the doorway
+  // 7. Hanging Warm Red Street Lanterns & Shop Lamp Glows (brighten warmly in Twilight)
   const lanternMat = createToonMaterial(0xef4444, {
     emissive: 0xdc2626,
     emissiveIntensity: 0.95,
@@ -748,6 +784,18 @@ export function buildWitnessBuildingMesh(
     addInkOutline(lantern, 1.08);
     group.add(lantern);
   });
+
+  // Warm interior doorway/window lantern panels on front wall (subtle by day, cozy glow at dusk)
+  const windowGlowMat = createToonMaterial(0xfef08a, {
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.65,
+  });
+  [-0.78, 0.78].forEach((wx) => {
+    const winPane = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.05), windowGlowMat);
+    winPane.position.set(wx, 1.06, 1.14);
+    group.add(winPane);
+  });
+  group.userData.twilightGlowMats = [lanternMat, windowGlowMat];
 
   // 8. Witness Subtitle Badge floating gently above finial
   const labelTex = createLabelTexture(info.locationName, info.witnessName, info.roofColor);
@@ -1075,10 +1123,59 @@ export function buildRickshawPawnMesh(
   addInkOutline(hat, 1.06);
   group.add(hat);
 
-  // 6. Front Warm Brass Lantern
-  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), lanternMat);
-  lantern.position.set(0.32, 0.62, 0.25);
-  group.add(lantern);
+  // 6. Curved Brass Front Bracket & Articulated Swinging Paper Lantern
+  const armBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.022, 0.026, 0.28, 6),
+    darkMat,
+  );
+  armBase.position.set(0.32, 0.62, 0.22);
+  armBase.rotation.x = 0.55;
+  group.add(armBase);
+
+  const hangingLanternGroup = new THREE.Group();
+  hangingLanternGroup.position.set(0.32, 0.72, 0.34);
+
+  const cord = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.012, 0.012, 0.14, 6),
+    darkMat,
+  );
+  cord.position.y = -0.07;
+  hangingLanternGroup.add(cord);
+
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 10), lanternMat);
+  bulb.scale.set(1, 1.22, 1);
+  bulb.position.y = -0.22;
+  addInkOutline(bulb, 1.08);
+  hangingLanternGroup.add(bulb);
+
+  const capTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8),
+    darkMat,
+  );
+  capTop.position.y = -0.11;
+  hangingLanternGroup.add(capTop);
+
+  const capBot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, 0.03, 8),
+    darkMat,
+  );
+  capBot.position.y = -0.34;
+  hangingLanternGroup.add(capBot);
+
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.32,
+    depthWrite: false,
+  });
+  const lanternHalo = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), haloMat);
+  lanternHalo.position.y = -0.22;
+  hangingLanternGroup.add(lanternHalo);
+
+  group.add(hangingLanternGroup);
+  group.userData.hangingLantern = hangingLanternGroup;
+  group.userData.lanternMat = lanternMat;
+  group.userData.lanternHaloMat = haloMat;
 
   return group;
 }
@@ -1210,6 +1307,10 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
     emissive: 0xdc2626,
     emissiveIntensity: 0.75,
   });
+  const houseWindowMat = createToonMaterial(0xfef08a, {
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.45,
+  });
 
   // Mathematically verified courtyard blocks strictly BETWEEN streets (minDistToRoad >= 2.37, road half-width = 0.82)
   const spots: Array<{
@@ -1277,18 +1378,26 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
     const houseW = spot.compound ? 1.35 : 1.08;
     const houseH = 0.72;
     const houseD = 0.85;
+    const bodyZ = spot.compound ? -0.22 : 0;
     const body = new THREE.Mesh(new THREE.BoxGeometry(houseW, houseH, houseD), wMat);
-    body.position.set(0, 0.1 + houseH / 2, spot.compound ? -0.22 : 0);
+    body.position.set(0, 0.1 + houseH / 2, bodyZ);
     body.castShadow = true;
     body.receiveShadow = true;
     addInkOutline(body, 1.045);
     cluster.add(body);
 
+    // Warm paper shoji window bars that light up warmly at Twilight
+    [-houseW * 0.28, houseW * 0.28].forEach((wx) => {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.03), houseWindowMat);
+      win.position.set(wx, 0.48, bodyZ + houseD / 2 + 0.015);
+      cluster.add(win);
+    });
+
     const roof = new THREE.Mesh(
       new THREE.ConeGeometry(spot.compound ? 1.12 : 0.92, 0.56, 4),
       rMat,
     );
-    roof.position.set(0, 0.1 + houseH + 0.25, spot.compound ? -0.22 : 0);
+    roof.position.set(0, 0.1 + houseH + 0.25, bodyZ);
     roof.rotation.y = Math.PI / 4;
     roof.scale.set(1.12, 1, 0.86);
     roof.castShadow = true;
@@ -1341,5 +1450,408 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
     group.add(cluster);
   });
 
+  group.userData.miniLanternMat = miniLanternMat;
+  group.userData.houseWindowMat = houseWindowMat;
+
   return group;
 }
+
+/**
+ * Generates a warm hand-carved teak/oak wooden die face CanvasTexture (1..6).
+ */
+function createWoodenDieFaceTexture(
+  value: number,
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm lacquered oak wood base
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#B46927');
+  grad.addColorStop(0.5, '#9A541C');
+  grad.addColorStop(1, '#783B0E');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle hand-carved woodgrain lines
+  ctx.strokeStyle = 'rgba(67, 20, 7, 0.28)';
+  ctx.lineWidth = 3;
+  for (let y = 14; y < size; y += 18) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(
+      size * 0.35,
+      y + ((y % 36 === 0) ? 7 : -6),
+      size * 0.7,
+      y + ((y % 36 === 0) ? -5 : 7),
+      size,
+      y,
+    );
+    ctx.stroke();
+  }
+
+  // Carved wood bevel & dark ink outline
+  ctx.strokeStyle = '#F59E0B';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(12, 12, size - 24, size - 24);
+  ctx.strokeStyle = '#1E100B';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, size - 8, size - 8);
+
+  const pipCoords: Record<number, Array<[number, number]>> = {
+    1: [[0.5, 0.5]],
+    2: [
+      [0.28, 0.28],
+      [0.72, 0.72],
+    ],
+    3: [
+      [0.27, 0.27],
+      [0.5, 0.5],
+      [0.73, 0.73],
+    ],
+    4: [
+      [0.28, 0.28],
+      [0.72, 0.28],
+      [0.28, 0.72],
+      [0.72, 0.72],
+    ],
+    5: [
+      [0.27, 0.27],
+      [0.73, 0.27],
+      [0.5, 0.5],
+      [0.27, 0.73],
+      [0.73, 0.73],
+    ],
+    6: [
+      [0.28, 0.24],
+      [0.72, 0.24],
+      [0.28, 0.5],
+      [0.72, 0.5],
+      [0.28, 0.76],
+      [0.72, 0.76],
+    ],
+  };
+
+  const radius = value === 1 ? 34 : 21;
+  (pipCoords[value] ?? pipCoords[1]).forEach(([nx, ny]) => {
+    const px = nx * size;
+    const py = ny * size;
+
+    // Carved shadow rim
+    ctx.beginPath();
+    ctx.arc(px + 2, py + 3, radius + 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#3B1606';
+    ctx.fill();
+
+    // Main pip fill (1 = Imperial crimson lacquer; 2..6 = warm ivory/gold)
+    ctx.beginPath();
+    ctx.arc(px, py, radius, 0, Math.PI * 2);
+    ctx.fillStyle = value === 1 ? '#DC2626' : '#FEF3C7';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = value === 1 ? '#FDE047' : '#78350F';
+    ctx.stroke();
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+/**
+ * Builds the carved wooden 3D die displayed above the central Peking plaza.
+ * Face layout: +X=3, -X=4, +Y=1, -Y=6, +Z=2, -Z=5.
+ */
+export function buildWoodenDieMesh(maxAnisotropy = 4): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'wooden_die';
+
+  const faceOrder = [3, 4, 1, 6, 2, 5];
+  const materials = faceOrder.map(
+    (v) =>
+      new THREE.MeshToonMaterial({
+        color: 0xffffff,
+        map: createWoodenDieFaceTexture(v, maxAnisotropy),
+      }),
+  );
+
+  const dieCube = new THREE.Mesh(
+    new THREE.BoxGeometry(1.36, 1.36, 1.36),
+    materials,
+  );
+  dieCube.castShadow = true;
+  dieCube.receiveShadow = true;
+  addInkOutline(dieCube, 1.055);
+  group.add(dieCube);
+
+  return group;
+}
+
+/**
+ * Builds blooming 3D Chinese cherry blossom trees (Cerisiers de Pékin)
+ * nestled cleanly in park clearings between avenues and along the canal.
+ */
+export function buildCherryBlossomTrees(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'cherry_blossoms';
+
+  const barkMat = createToonMaterial(0x5c2e14);
+  const blossomLightMat = createToonMaterial(0xfbcfe8, {
+    emissive: 0xf472b6,
+    emissiveIntensity: 0.08,
+  });
+  const blossomDeepMat = createToonMaterial(0xf472b6, {
+    emissive: 0xdb2777,
+    emissiveIntensity: 0.08,
+  });
+  const blossomCreamMat = createToonMaterial(0xfef2f2);
+
+  const spots: Array<{ x: number; z: number; scale: number; rot: number }> = [
+    { x: -18.5, z: -18.5, scale: 1.2, rot: 0.4 },
+    { x: 18.5, z: -18.5, scale: 1.15, rot: 1.8 },
+    { x: -18.5, z: 18.5, scale: 1.2, rot: 2.3 },
+    { x: 18.5, z: 18.5, scale: 1.15, rot: 0.9 },
+    { x: -11.2, z: -14.2, scale: 0.98, rot: 1.2 },
+    { x: 11.2, z: -14.2, scale: 0.98, rot: 2.8 },
+    { x: -11.2, z: 14.2, scale: 0.96, rot: 0.6 },
+    { x: 11.2, z: 14.2, scale: 0.96, rot: 1.9 },
+    { x: -2.8, z: -6.5, scale: 0.88, rot: 2.1 },
+    { x: 2.8, z: 6.5, scale: 0.88, rot: 0.3 },
+  ];
+
+  spots.forEach((sp, idx) => {
+    const tree = new THREE.Group();
+
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.19, 1.35, 7),
+      barkMat,
+    );
+    trunk.position.y = 0.67;
+    trunk.rotation.z = idx % 2 === 0 ? 0.07 : -0.07;
+    trunk.castShadow = true;
+    addInkOutline(trunk, 1.07);
+    tree.add(trunk);
+
+    const branch1 = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.09, 0.72, 6),
+      barkMat,
+    );
+    branch1.position.set(0.24, 1.25, 0.05);
+    branch1.rotation.z = -0.58;
+    tree.add(branch1);
+
+    const puffs: Array<{ x: number; y: number; z: number; r: number; mat: THREE.Material }> = [
+      { x: 0, y: 1.56, z: 0, r: 0.56, mat: blossomDeepMat },
+      { x: -0.36, y: 1.4, z: 0.22, r: 0.42, mat: blossomLightMat },
+      { x: 0.38, y: 1.44, z: -0.18, r: 0.44, mat: blossomLightMat },
+      { x: 0.1, y: 1.72, z: 0.26, r: 0.34, mat: blossomCreamMat },
+      { x: -0.18, y: 1.66, z: -0.26, r: 0.35, mat: blossomDeepMat },
+    ];
+    puffs.forEach((pf) => {
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(pf.r, 1), pf.mat);
+      puff.position.set(pf.x, pf.y, pf.z);
+      puff.castShadow = true;
+      addInkOutline(puff, 1.055);
+      tree.add(puff);
+    });
+
+    tree.position.set(sp.x, 0, sp.z);
+    tree.rotation.y = sp.rot;
+    tree.scale.setScalar(sp.scale);
+    group.add(tree);
+  });
+
+  group.userData.blossomMats = [blossomLightMat, blossomDeepMat];
+  return group;
+}
+
+export interface BoardLifeProps {
+  root: THREE.Group;
+  sampan: THREE.Group;
+  canalCurve: THREE.CurvePath<THREE.Vector3>;
+  sakuraPetals: THREE.InstancedMesh;
+  petalSeeds: Array<{
+    x: number;
+    y: number;
+    z: number;
+    speedY: number;
+    swayAmp: number;
+    swayFreq: number;
+    phase: number;
+    scale: number;
+  }>;
+  streetLanternMat: THREE.MeshToonMaterial;
+  streetLanternHalos: THREE.MeshBasicMaterial[];
+  sampanLanternMat: THREE.MeshToonMaterial;
+}
+
+/**
+ * Builds living Peking animations & twilight accents:
+ * - Gliding canal Sampan boat with glowing lantern
+ * - Ornate crimson street lantern posts lining the plazas
+ * - Instanced fluttering Sakura blossom petals
+ */
+export function buildBoardLifeProps(): BoardLifeProps {
+  const root = new THREE.Group();
+  root.name = 'board_life_props';
+
+  // 1. Curved Canal Path matching the painted canal in createBoardSurfaceTexture
+  const canalCurve = new THREE.CurvePath<THREE.Vector3>();
+  canalCurve.add(
+    new THREE.CubicBezierCurve3(
+      new THREE.Vector3(-19.7, 0.08, 5.04),
+      new THREE.Vector3(-11.76, 0.08, 12.6),
+      new THREE.Vector3(-2.1, 0.08, 15.54),
+      new THREE.Vector3(5.04, 0.08, 14.7),
+    ),
+  );
+  canalCurve.add(
+    new THREE.CubicBezierCurve3(
+      new THREE.Vector3(5.04, 0.08, 14.7),
+      new THREE.Vector3(12.6, 0.08, 13.86),
+      new THREE.Vector3(17.64, 0.08, 7.98),
+      new THREE.Vector3(19.74, 0.08, 2.52),
+    ),
+  );
+
+  // 2. Wooden Sampan Riverboat
+  const sampan = new THREE.Group();
+  const hullMat = createToonMaterial(0x78350f);
+  const bambooMat = createToonMaterial(0xfef3c7);
+  const sampanLanternMat = createToonMaterial(0xfde047, {
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.9,
+  });
+
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 1.35), hullMat);
+  hull.position.y = 0.08;
+  hull.castShadow = true;
+  addInkOutline(hull, 1.06);
+  sampan.add(hull);
+
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 4), hullMat);
+  bow.rotation.x = Math.PI / 2;
+  bow.rotation.z = Math.PI / 4;
+  bow.position.set(0, 0.11, 0.82);
+  addInkOutline(bow, 1.07);
+  sampan.add(bow);
+
+  const canopy = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.24, 0.62, 10, 1, false, 0, Math.PI),
+    bambooMat,
+  );
+  canopy.rotation.z = Math.PI / 2;
+  canopy.rotation.y = Math.PI / 2;
+  canopy.position.set(0, 0.2, -0.06);
+  addInkOutline(canopy, 1.05);
+  sampan.add(canopy);
+
+  const boatLamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.085, 8, 8),
+    sampanLanternMat,
+  );
+  boatLamp.position.set(0, 0.46, 0.32);
+  sampan.add(boatLamp);
+
+  root.add(sampan);
+
+  // 3. Ornate Street Lantern Posts cleanly clear of avenues
+  const streetLanternMat = createToonMaterial(0xef4444, {
+    emissive: 0xdc2626,
+    emissiveIntensity: 0.95,
+  });
+  const streetLanternHalos: THREE.MeshBasicMaterial[] = [];
+  const poleMat = createToonMaterial(0x7f1d1d);
+  const goldMat = createToonMaterial(0xfacc15);
+
+  const lanternPositions: Array<[number, number, number]> = [
+    [0, -2.55, 0],
+    [0, 2.55, Math.PI],
+    [-2.55, 0, Math.PI / 2],
+    [2.55, 0, -Math.PI / 2],
+    [-6.5, -2.8, 0.8],
+    [6.5, -2.8, -0.8],
+    [-6.5, 2.8, 2.3],
+    [6.5, 2.8, -2.3],
+  ];
+
+  lanternPositions.forEach(([lx, lz, rotY]) => {
+    const post = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 1.38, 8), poleMat);
+    pole.position.y = 0.69;
+    pole.castShadow = true;
+    addInkOutline(pole, 1.07);
+    post.add(pole);
+
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.32), goldMat);
+    arm.position.set(0, 1.34, 0.14);
+    post.add(arm);
+
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), streetLanternMat);
+    globe.scale.set(1, 1.25, 1);
+    globe.position.set(0, 1.16, 0.26);
+    addInkOutline(globe, 1.07);
+    post.add(globe);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xfb923c,
+      transparent: true,
+      opacity: 0.25,
+      depthWrite: false,
+    });
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.29, 10, 10), haloMat);
+    halo.position.set(0, 1.16, 0.26);
+    post.add(halo);
+    streetLanternHalos.push(haloMat);
+
+    post.position.set(lx, 0, lz);
+    post.rotation.y = rotY;
+    root.add(post);
+  });
+
+  // 4. Instanced Fluttering Sakura Blossom Petals (zero per-frame allocations)
+  const petalCount = 85;
+  const petalGeo = new THREE.PlaneGeometry(0.18, 0.13);
+  const petalMat = new THREE.MeshBasicMaterial({
+    color: 0xfbcfe8,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const sakuraPetals = new THREE.InstancedMesh(petalGeo, petalMat, petalCount);
+  sakuraPetals.frustumCulled = false;
+
+  const petalSeeds: BoardLifeProps['petalSeeds'] = [];
+  for (let i = 0; i < petalCount; i++) {
+    const s = ((i * 7919) % 1000) / 1000;
+    const s2 = ((i * 3571) % 1000) / 1000;
+    petalSeeds.push({
+      x: -18 + s * 36,
+      y: 0.6 + s2 * 7.5,
+      z: -18 + (((i * 6263) % 1000) / 1000) * 36,
+      speedY: 0.32 + (i % 5) * 0.08,
+      swayAmp: 0.45 + (i % 4) * 0.18,
+      swayFreq: 0.8 + (i % 3) * 0.35,
+      phase: i * 0.73,
+      scale: 0.7 + (i % 4) * 0.22,
+    });
+  }
+  root.add(sakuraPetals);
+
+  return {
+    root,
+    sampan,
+    canalCurve,
+    sakuraPetals,
+    petalSeeds,
+    streetLanternMat,
+    streetLanternHalos,
+    sampanLanternMat,
+  };
+}
+

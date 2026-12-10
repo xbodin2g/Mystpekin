@@ -2,6 +2,12 @@ import imgEmperorPajama from '../assets/images/mystery_emperor_pajama_1796892283
 import imgJadeLantern from '../assets/images/mystery_jade_lantern_1796892284104.jpg';
 import imgLizardTea from '../assets/images/mystery_lizard_tea_1796892287110.jpg';
 import imgMarketHeist from '../assets/images/mystery_market_heist_1796892287352.jpg';
+import imgPrincessPearls from '../assets/images/mystery_princess_pearls_1796922053412.jpg';
+import imgTempleScroll from '../assets/images/mystery_temple_scroll_1796922054193.jpg';
+import imgPinkLaundry from '../assets/images/mystery_pink_laundry_1796922054324.jpg';
+import imgLacquerDuck from '../assets/images/mystery_lacquer_duck_1796922055234.jpg';
+import imgSilverMirror from '../assets/images/mystery_silver_mirror_1796922055474.jpg';
+import imgPortJunk from '../assets/images/mystery_port_junk_1796922056504.jpg';
 import { buildConsistentClues, validateMysterySolvable } from './solver.ts';
 import { Mystery } from './types.ts';
 
@@ -135,6 +141,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     culpritId: 6, // So-Mong
     hidingDragon: 'red',
     liarIds: ['restaurant'],
+    imagePath: imgPrincessPearls,
     illustrationSpec: {
       palette: 'crimson',
       landmark: 'bijouterie',
@@ -154,6 +161,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     hidingDragon: 'gold',
     liarIds: ['salon_beaute'],
     notSeenLocation: 'port',
+    imagePath: imgTempleScroll,
     illustrationSpec: {
       palette: 'twilight',
       landmark: 'temple',
@@ -171,6 +179,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     culpritId: 12, // Ping-Pong
     hidingDragon: 'green',
     liarIds: ['bijouterie'],
+    imagePath: imgPinkLaundry,
     illustrationSpec: {
       palette: 'jade',
       landmark: 'laverie',
@@ -190,6 +199,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     hidingDragon: 'blue',
     liarIds: ['laverie', 'bijouterie'],
     notSeenLocation: 'palais_jade',
+    imagePath: imgLacquerDuck,
     illustrationSpec: {
       palette: 'crimson',
       landmark: 'restaurant',
@@ -207,6 +217,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     culpritId: 9, // Pat-Tchouli
     hidingDragon: 'red',
     liarIds: ['port', 'restaurant'],
+    imagePath: imgSilverMirror,
     illustrationSpec: {
       palette: 'twilight',
       landmark: 'salon_beaute',
@@ -224,6 +235,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     culpritId: 11, // Mar-Maïe
     hidingDragon: 'blue',
     liarIds: ['palais_jade', 'laverie'],
+    imagePath: imgPortJunk,
     illustrationSpec: {
       palette: 'twilight',
       landmark: 'port',

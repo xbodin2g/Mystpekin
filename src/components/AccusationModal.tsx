@@ -37,8 +37,8 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#180B08]/90 p-4">
-      <div className="w-full max-w-5xl rounded-2xl border-2 border-amber-400/60 bg-[#2A1410] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#180B08]/90 p-3 sm:p-4 overflow-y-auto pekin-scroll">
+      <div className="w-full max-w-5xl rounded-2xl border-2 border-amber-400/60 bg-[#2A1410] shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] my-auto">
         <div className="px-6 py-4 bg-[#1E0E0B] border-b border-amber-500/25 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">

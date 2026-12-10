@@ -209,5 +209,10 @@ export interface GameState {
     dragon: DragonColor;
     correct: boolean;
   } | null;
+  lastMovePath?: {
+    playerId: string;
+    waypoints: string[];
+    seq: number;
+  } | null;
   logs: GameLogEntry[];
 }
