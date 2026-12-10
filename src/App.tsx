@@ -21,6 +21,8 @@ import { BoxIntroOverlay } from './components/BoxIntroOverlay.tsx';
 import { DeductionDrawer } from './components/DeductionDrawer.tsx';
 import { LobbySetup, OnlineLobbyState } from './components/LobbySetup.tsx';
 import { MysteryIllustration } from './components/MysteryIllustration.tsx';
+import { OfflineIndicator } from './components/OfflineIndicator.tsx';
+import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { SuspectPortrait } from './components/SuspectPortrait.tsx';
 import { WitnessDecryptModal } from './components/WitnessDecryptModal.tsx';
 import {
@@ -141,7 +143,8 @@ export default function App() {
       ws.onerror = () => {
         setOnlineState((prev) => ({
           ...prev,
-          error: 'Connexion WebSocket au serveur impossible.',
+          error:
+            'Salon en ligne indisponible (serveur WebSocket requis ; jouez en Solo vs IA ou Passe-manette local hors-ligne / sur GitHub Pages).',
         }));
         reject(new Error('WS error'));
       };
@@ -197,17 +200,21 @@ export default function App() {
   };
 
   const handleCreateOnlineRoom = async (playerName: string, presetId: string) => {
-    const ws = await connectWebSocket();
-    ws.send(
-      JSON.stringify({
-        type: 'room:create',
-        clientId: clientIdRef.current,
-        playerName,
-        presetId,
-        decryptionMode,
-        mystery: selectedMystery,
-      }),
-    );
+    try {
+      const ws = await connectWebSocket();
+      ws.send(
+        JSON.stringify({
+          type: 'room:create',
+          clientId: clientIdRef.current,
+          playerName,
+          presetId,
+          decryptionMode,
+          mystery: selectedMystery,
+        }),
+      );
+    } catch {
+      // error already stored in onlineState
+    }
   };
 
   const handleJoinOnlineRoom = async (
@@ -215,16 +222,20 @@ export default function App() {
     playerName: string,
     presetId: string,
   ) => {
-    const ws = await connectWebSocket();
-    ws.send(
-      JSON.stringify({
-        type: 'room:join',
-        code,
-        clientId: clientIdRef.current,
-        playerName,
-        presetId,
-      }),
-    );
+    try {
+      const ws = await connectWebSocket();
+      ws.send(
+        JSON.stringify({
+          type: 'room:join',
+          code,
+          clientId: clientIdRef.current,
+          playerName,
+          presetId,
+        }),
+      );
+    } catch {
+      // error already stored in onlineState
+    }
   };
 
   const sendOnlineAction = (action: string, payload: Record<string, unknown> = {}) => {
@@ -432,36 +443,44 @@ export default function App() {
   }, [gameState, activePlayer]);
 
   if (showIntro) {
-    return <BoxIntroOverlay onFinish={() => setShowIntro(false)} />;
+    return (
+      <>
+        <BoxIntroOverlay onFinish={() => setShowIntro(false)} />
+        <OfflineIndicator />
+      </>
+    );
   }
 
   if (!gameState) {
     return (
-      <LobbySetup
-        mysteries={allMysteries}
-        selectedMystery={selectedMystery}
-        onSelectMystery={setSelectedMystery}
-        onMysteryGenerated={handleMysteryGenerated}
-        playMode={playMode}
-        onChangePlayMode={setPlayMode}
-        decryptionMode={decryptionMode}
-        onChangeDecryptionMode={setDecryptionMode}
-        players={setupPlayers}
-        onChangePlayers={setSetupPlayers}
-        onStartLocalGame={handleStartLocalGame}
-        onlineState={onlineState}
-        onCreateOnlineRoom={handleCreateOnlineRoom}
-        onJoinOnlineRoom={handleJoinOnlineRoom}
-        onOnlineAddBot={() =>
-          wsRef.current?.send(JSON.stringify({ type: 'room:add_bot' }))
-        }
-        onOnlineRemoveBot={(botId) =>
-          wsRef.current?.send(JSON.stringify({ type: 'room:remove_bot', botId }))
-        }
-        onOnlineStartGame={() =>
-          wsRef.current?.send(JSON.stringify({ type: 'room:start' }))
-        }
-      />
+      <>
+        <LobbySetup
+          mysteries={allMysteries}
+          selectedMystery={selectedMystery}
+          onSelectMystery={setSelectedMystery}
+          onMysteryGenerated={handleMysteryGenerated}
+          playMode={playMode}
+          onChangePlayMode={setPlayMode}
+          decryptionMode={decryptionMode}
+          onChangeDecryptionMode={setDecryptionMode}
+          players={setupPlayers}
+          onChangePlayers={setSetupPlayers}
+          onStartLocalGame={handleStartLocalGame}
+          onlineState={onlineState}
+          onCreateOnlineRoom={handleCreateOnlineRoom}
+          onJoinOnlineRoom={handleJoinOnlineRoom}
+          onOnlineAddBot={() =>
+            wsRef.current?.send(JSON.stringify({ type: 'room:add_bot' }))
+          }
+          onOnlineRemoveBot={(botId) =>
+            wsRef.current?.send(JSON.stringify({ type: 'room:remove_bot', botId }))
+          }
+          onOnlineStartGame={() =>
+            wsRef.current?.send(JSON.stringify({ type: 'room:start' }))
+          }
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -549,6 +568,8 @@ export default function App() {
             })}
           </div>
 
+          <PWAInstallButton compact />
+
           <button
             type="button"
             onClick={() => setRulesOpen(true)}
@@ -567,6 +588,7 @@ export default function App() {
           </button>
         </div>
       </header>
+      <OfflineIndicator />
 
       {/* UNIFIED COLLAPSIBLE BOTTOM CONTROL DOCK */}
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(920px,95vw)] flex flex-col items-center pointer-events-none">

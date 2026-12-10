@@ -1,3 +1,7 @@
+import imgEmperorPajama from '../assets/images/mystery_emperor_pajama_1796892283080.jpg';
+import imgJadeLantern from '../assets/images/mystery_jade_lantern_1796892284104.jpg';
+import imgLizardTea from '../assets/images/mystery_lizard_tea_1796892287110.jpg';
+import imgMarketHeist from '../assets/images/mystery_market_heist_1796892287352.jpg';
 import { buildConsistentClues, validateMysterySolvable } from './solver.ts';
 import { Mystery } from './types.ts';
 
@@ -55,7 +59,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     hidingDragon: 'red',
     liarIds: ['palais_jade'],
     notSeenLocation: 'laverie',
-    imagePath: '/src/assets/images/mystery_emperor_pajama_1796892283080.jpg',
+    imagePath: imgEmperorPajama,
     illustrationSpec: {
       palette: 'twilight',
       landmark: 'laverie',
@@ -74,7 +78,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     culpritId: 5, // Pag-Aïe
     hidingDragon: 'blue',
     liarIds: ['port'],
-    imagePath: '/src/assets/images/mystery_lizard_tea_1796892287110.jpg',
+    imagePath: imgLizardTea,
     illustrationSpec: {
       palette: 'crimson',
       landmark: 'palais_jade',
@@ -94,7 +98,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     hidingDragon: 'gold',
     liarIds: ['bijouterie', 'salon_beaute'],
     notSeenLocation: 'restaurant',
-    imagePath: '/src/assets/images/mystery_jade_lantern_1796892284104.jpg',
+    imagePath: imgJadeLantern,
     illustrationSpec: {
       palette: 'jade',
       landmark: 'temple',
@@ -113,7 +117,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     culpritId: 1, // Sing-Song
     hidingDragon: 'green',
     liarIds: ['laverie', 'port'],
-    imagePath: '/src/assets/images/mystery_market_heist_1796892287352.jpg',
+    imagePath: imgMarketHeist,
     illustrationSpec: {
       palette: 'gold',
       landmark: 'marche',

@@ -15,6 +15,7 @@ import { DETECTIVE_PRESETS } from '../game/constants.ts';
 import { PlayerSetupConfig } from '../game/engine.ts';
 import { DecryptionMode, Mystery, PlayMode } from '../game/types.ts';
 import { MysteryIllustration } from './MysteryIllustration.tsx';
+import { PWAInstallButton } from './PWAInstallButton.tsx';
 
 export interface OnlineLobbyState {
   connected: boolean;
@@ -143,7 +144,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
     setGenerating(true);
     setGenError(null);
     try {
-      const resp = await fetch('/api/mysteries/generate', {
+      const resp = await fetch('./api/mysteries/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -151,6 +152,12 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
           difficulty: genDifficulty,
         }),
       });
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          "Le générateur IA nécessite le serveur Node actif (hors hébergement statique GitHub Pages). Les 12 énigmes du livret restent jouables !",
+        );
+      }
       const data = await resp.json();
       if (!resp.ok || !data.mystery) {
         throw new Error(data.error || 'Impossible de générer l’énigme.');
@@ -159,7 +166,9 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
       setThemeInput('');
     } catch (err) {
       setGenError(
-        err instanceof Error ? err.message : 'Erreur lors de la génération.',
+        err instanceof Error
+          ? err.message
+          : 'Erreur lors de la génération (serveur indisponible hors-ligne).',
       );
     } finally {
       setGenerating(false);
@@ -167,10 +176,10 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#121624] text-[#F5ECD7] overflow-y-auto pekin-scroll">
-      <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+    <div className="min-h-screen w-full bg-[#121624] text-[#F5ECD7]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
         {/* Top Title Strip */}
-        <header className="flex flex-wrap items-end justify-between gap-6 border-b border-white/10 pb-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-amber-300">
               Pékin Crépusculaire · Plateau 3D Cel-Shading · 2 à 6 Détectives
@@ -180,7 +189,9 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 p-1 rounded-xl bg-[#1A2033] border border-white/10">
+          <div className="flex flex-wrap items-center gap-3">
+            <PWAInstallButton />
+            <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[#1A2033] border border-white/10">
             <button
               type="button"
               onClick={() => handleModeSelect('solo')}
@@ -217,6 +228,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
               <Globe className="w-4 h-4" />
               <span>Salon en ligne</span>
             </button>
+            </div>
           </div>
         </header>
 
@@ -265,6 +277,18 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                 {selectedMystery.storyHint && (
                   <div className="text-xs text-emerald-300/90 pt-2 border-t border-white/10">
                     Rumeur initiale : {selectedMystery.storyHint}
+                  </div>
+                )}
+                {playMode !== 'online' && (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={onStartLocalGame}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] text-white text-xs sm:text-sm font-semibold shadow-lg transition-colors cursor-pointer"
+                    >
+                      <Dice5 className="w-4 h-4" />
+                      <span>Jouer cette énigme en 3D</span>
+                    </button>
                   </div>
                 )}
               </div>
