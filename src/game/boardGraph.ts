@@ -24,15 +24,15 @@ function buildBoardNodes(): Record<string, BoardNode> {
   addNode({ id: 'pp_se', type: 'rickshaw', label: 'Pousse-Pousse S.E.', x: 7.2, z: 7.2 });
   addNode({ id: 'pp_sw', type: 'rickshaw', label: 'Pousse-Pousse S.O.', x: -7.2, z: 7.2 });
 
-  // 8 Witness Locations
-  addNode({ id: 'palais_jade', type: 'location', locationId: 'palais_jade', label: 'Palais de Jade', x: -15.5, z: -15.5 });
-  addNode({ id: 'laverie', type: 'location', locationId: 'laverie', label: 'Laverie', x: 0, z: -16.4 });
-  addNode({ id: 'marche', type: 'location', locationId: 'marche', label: 'Marché', x: 15.5, z: -15.5 });
-  addNode({ id: 'salon_beaute', type: 'location', locationId: 'salon_beaute', label: 'Salon de Beauté', x: 16.4, z: 0 });
-  addNode({ id: 'port', type: 'location', locationId: 'port', label: 'Port', x: 15.5, z: 15.5 });
-  addNode({ id: 'restaurant', type: 'location', locationId: 'restaurant', label: 'Restaurant', x: 0, z: 16.4 });
-  addNode({ id: 'temple', type: 'location', locationId: 'temple', label: 'Temple', x: -15.5, z: 15.5 });
-  addNode({ id: 'bijouterie', type: 'location', locationId: 'bijouterie', label: 'Bijouterie', x: -16.4, z: 0 });
+  // 8 Witness Locations (Corners + Top/Bottom edges + Inset Left/Right Bijouterie & Salon de Beauté)
+  addNode({ id: 'palais_jade', type: 'location', locationId: 'palais_jade', label: 'Palais de Jade', x: -15.4, z: -15.4 });
+  addNode({ id: 'laverie', type: 'location', locationId: 'laverie', label: 'Laverie', x: 0, z: -16.0 });
+  addNode({ id: 'marche', type: 'location', locationId: 'marche', label: 'Marché', x: 15.4, z: -15.4 });
+  addNode({ id: 'salon_beaute', type: 'location', locationId: 'salon_beaute', label: 'Salon de Beauté', x: 11.8, z: 0 });
+  addNode({ id: 'port', type: 'location', locationId: 'port', label: 'Port', x: 15.4, z: 15.4 });
+  addNode({ id: 'restaurant', type: 'location', locationId: 'restaurant', label: 'Restaurant', x: 0, z: 16.0 });
+  addNode({ id: 'temple', type: 'location', locationId: 'temple', label: 'Temple', x: -15.4, z: 15.4 });
+  addNode({ id: 'bijouterie', type: 'location', locationId: 'bijouterie', label: 'Bijouterie', x: -11.8, z: 0 });
 
   // 4 Diagonal spokes (Center -> Pousse-Pousse -> Dragon Diamond -> Corner Location)
   const corners: Array<{
@@ -82,8 +82,8 @@ function buildBoardNodes(): Record<string, BoardNode> {
       to: 'pp_ne',
       pts: [
         { x: -5.2, z: -10.8 },
-        { x: -2.8, z: -13.8, diamond: true },
-        { x: 2.8, z: -13.8, diamond: true },
+        { x: -2.8, z: -13.6, diamond: true },
+        { x: 2.8, z: -13.6, diamond: true },
         { x: 5.2, z: -10.8 },
       ],
     },
@@ -92,10 +92,10 @@ function buildBoardNodes(): Record<string, BoardNode> {
       mid: 'salon_beaute',
       to: 'pp_se',
       pts: [
-        { x: 10.8, z: -5.2 },
-        { x: 13.8, z: -2.8, diamond: true },
-        { x: 13.8, z: 2.8, diamond: true },
-        { x: 10.8, z: 5.2 },
+        { x: 9.2, z: -4.8 },
+        { x: 11.2, z: -2.5, diamond: true },
+        { x: 11.2, z: 2.5, diamond: true },
+        { x: 9.2, z: 4.8 },
       ],
     },
     {
@@ -104,8 +104,8 @@ function buildBoardNodes(): Record<string, BoardNode> {
       to: 'pp_sw',
       pts: [
         { x: 5.2, z: 10.8 },
-        { x: 2.8, z: 13.8, diamond: true },
-        { x: -2.8, z: 13.8, diamond: true },
+        { x: 2.8, z: 13.6, diamond: true },
+        { x: -2.8, z: 13.6, diamond: true },
         { x: -5.2, z: 10.8 },
       ],
     },
@@ -114,10 +114,10 @@ function buildBoardNodes(): Record<string, BoardNode> {
       mid: 'bijouterie',
       to: 'pp_nw',
       pts: [
-        { x: -10.8, z: 5.2 },
-        { x: -13.8, z: 2.8, diamond: true },
-        { x: -13.8, z: -2.8, diamond: true },
-        { x: -10.8, z: -5.2 },
+        { x: -9.2, z: 4.8 },
+        { x: -11.2, z: 2.5, diamond: true },
+        { x: -11.2, z: -2.5, diamond: true },
+        { x: -9.2, z: -4.8 },
       ],
     },
   ];
@@ -140,43 +140,73 @@ function buildBoardNodes(): Record<string, BoardNode> {
     connect(n4, seg.to);
   });
 
-  // Outer perimeter ring between the 8 locations (3 tiles each, middle tile is a diamond)
-  const ringOrder: LocationId[] = [
-    'palais_jade',
-    'laverie',
-    'marche',
-    'salon_beaute',
-    'port',
-    'restaurant',
-    'temple',
-    'bijouterie',
-  ];
-
-  for (let i = 0; i < ringOrder.length; i++) {
-    const a = nodes[ringOrder[i]];
-    const b = nodes[ringOrder[(i + 1) % ringOrder.length]];
-    const ids: string[] = [];
-    for (let step = 1; step <= 3; step++) {
-      const t = step / 4;
-      const baseX = a.x + (b.x - a.x) * t;
-      const baseZ = a.z + (b.z - a.z) * t;
-      // Push perimeter gently outward along the square/octagon contour
-      const dist = Math.hypot(baseX, baseZ);
-      const bulge = step === 2 ? 1.07 : 1.045;
-      const id = `out_${i}_${step}`;
+  // Outer perimeter ring:
+  // Top: Palais de Jade -> Laverie -> Marché
+  // Right: Marché -> passes BEHIND Salon de Beauté along outer margin -> Port
+  // Bottom: Port -> Restaurant -> Temple
+  // Left: Temple -> passes BEHIND Bijouterie along outer margin -> Palais de Jade
+  const addOuterChain = (
+    fromId: string,
+    toId: string,
+    prefix: string,
+    coords: Array<{ x: number; z: number; diamond?: boolean }>,
+  ) => {
+    let prev = fromId;
+    coords.forEach((pt, idx) => {
+      const id = `${prefix}_${idx + 1}`;
       addNode({
         id,
-        type: step === 2 ? 'diamond' : 'street',
-        x: Number(((baseX / dist) * dist * bulge).toFixed(2)),
-        z: Number(((baseZ / dist) * dist * bulge).toFixed(2)),
+        type: pt.diamond ? 'diamond' : 'street',
+        x: pt.x,
+        z: pt.z,
       });
-      ids.push(id);
-    }
-    connect(a.id, ids[0]);
-    connect(ids[0], ids[1]);
-    connect(ids[1], ids[2]);
-    connect(ids[2], b.id);
-  }
+      connect(prev, id);
+      prev = id;
+    });
+    connect(prev, toId);
+  };
+
+  // Top edge (Palais de Jade -> Laverie -> Marché)
+  addOuterChain('palais_jade', 'laverie', 'out_tl', [
+    { x: -11.4, z: -17.0 },
+    { x: -7.6, z: -17.3, diamond: true },
+    { x: -3.8, z: -16.9 },
+  ]);
+  addOuterChain('laverie', 'marche', 'out_tr', [
+    { x: 3.8, z: -16.9 },
+    { x: 7.6, z: -17.3, diamond: true },
+    { x: 11.4, z: -17.0 },
+  ]);
+
+  // Right outer avenue passing BEHIND Salon de Beauté (Marché -> Port)
+  addOuterChain('marche', 'port', 'out_right', [
+    { x: 17.5, z: -10.8 },
+    { x: 18.0, z: -5.4 },
+    { x: 18.2, z: 0, diamond: true },
+    { x: 18.0, z: 5.4 },
+    { x: 17.5, z: 10.8 },
+  ]);
+
+  // Bottom edge (Port -> Restaurant -> Temple)
+  addOuterChain('port', 'restaurant', 'out_br', [
+    { x: 11.4, z: 17.0 },
+    { x: 7.6, z: 17.3, diamond: true },
+    { x: 3.8, z: 16.9 },
+  ]);
+  addOuterChain('restaurant', 'temple', 'out_bl', [
+    { x: -3.8, z: 16.9 },
+    { x: -7.6, z: 17.3, diamond: true },
+    { x: -11.4, z: 17.0 },
+  ]);
+
+  // Left outer avenue passing BEHIND Bijouterie (Temple -> Palais de Jade)
+  addOuterChain('temple', 'palais_jade', 'out_left', [
+    { x: -17.5, z: 10.8 },
+    { x: -18.0, z: 5.4 },
+    { x: -18.2, z: 0, diamond: true },
+    { x: -18.0, z: -5.4 },
+    { x: -17.5, z: -10.8 },
+  ]);
 
   return nodes;
 }

@@ -69,7 +69,7 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 z-40 w-full max-w-xl bg-[#151A2C] border-l border-amber-400/30 shadow-2xl flex flex-col">
+    <div className="fixed inset-y-0 right-0 z-40 w-full max-w-3xl bg-[#151A2C] border-l border-amber-400/30 shadow-2xl flex flex-col">
       {/* Header */}
       <div className="px-5 py-4 bg-[#111524] border-b border-white/10 flex items-center justify-between gap-3">
         <div>
@@ -83,14 +83,14 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
             <span className="font-mono-nums">{remainingCount}/12 suspects restants</span>
           </div>
           <h2 className="font-display text-xl font-bold text-[#F5ECD7]">
-            Dossier d’Enquête
+            Fiche des Suspects & Carnet d’Enquête
           </h2>
         </div>
 
         <button
           type="button"
           onClick={onClose}
-          className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+          className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           aria-label="Fermer le carnet"
         >
           <X className="w-5 h-5" />
@@ -102,19 +102,19 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
         <button
           type="button"
           onClick={() => setTab('grid')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
             tab === 'grid'
               ? 'bg-[#D93829] text-white'
               : 'text-slate-300 hover:bg-white/5'
           }`}
         >
           <Users className="w-4 h-4" />
-          <span>Grille Coupables ({remainingCount})</span>
+          <span>Fiche Coupables ({remainingCount})</span>
         </button>
         <button
           type="button"
           onClick={() => setTab('notes')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
             tab === 'notes'
               ? 'bg-[#D93829] text-white'
               : 'text-slate-300 hover:bg-white/5'
@@ -126,7 +126,7 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
         <button
           type="button"
           onClick={() => setTab('story')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
             tab === 'story'
               ? 'bg-[#D93829] text-white'
               : 'text-slate-300 hover:bg-white/5'
@@ -142,7 +142,9 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
         {tab === 'grid' && (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-              <span>Cliquez sur un suspect pour le rayer ou le rétablir.</span>
+              <span>
+                Tous les suspects réunis sur la fiche : cliquez sur un portrait pour le rayer ou le rétablir.
+              </span>
               {canEditGrid && player.eliminatedSuspectIds.length > 0 && (
                 <button
                   type="button"
@@ -184,7 +186,7 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
               {SUSPECTS.map((s) => {
                 const elim = player.eliminatedSuspectIds.includes(s.id);
                 const traitBadges = [
@@ -202,26 +204,42 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
                     type="button"
                     disabled={!canEditGrid}
                     onClick={() => onToggleSuspect(s.id)}
-                    className={`flex items-center gap-3 p-3 rounded-xl border text-left transition-all ${
+                    className={`flex flex-col gap-2 p-2.5 rounded-xl border-2 text-left transition-all ${
                       elim
-                        ? 'border-white/5 bg-black/25 opacity-55'
-                        : 'border-amber-400/25 bg-[#1D243B] hover:border-amber-400/60'
+                        ? 'border-slate-700 bg-[#1B2133] opacity-55'
+                        : 'border-amber-500/50 bg-[#F5ECD7] text-slate-900 hover:border-[#D93829] shadow-lg'
                     } ${canEditGrid ? 'cursor-pointer' : 'cursor-default'}`}
                   >
-                    <SuspectPortrait suspect={s} eliminated={elim} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm text-[#F5ECD7] truncate">
+                    <SuspectPortrait suspect={s} eliminated={elim} size="full" />
+                    <div className="px-0.5 space-y-0.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`font-display font-bold text-sm truncate ${
+                            elim ? 'text-slate-300 line-through' : 'text-slate-900'
+                          }`}
+                        >
                           {s.name}
                         </span>
-                        <span className="font-mono-nums text-xs text-amber-300">
+                        <span
+                          className={`font-mono-nums text-xs font-bold ${
+                            elim ? 'text-slate-400' : 'text-[#B91C1C]'
+                          }`}
+                        >
                           N°{s.id}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 truncate">
+                      <div
+                        className={`text-[11px] font-medium truncate ${
+                          elim ? 'text-slate-400' : 'text-slate-600'
+                        }`}
+                      >
                         {s.title}
                       </div>
-                      <div className="text-[11px] text-slate-300 mt-1 leading-tight">
+                      <div
+                        className={`text-[11px] leading-snug pt-0.5 ${
+                          elim ? 'text-slate-500' : 'text-slate-700'
+                        }`}
+                      >
                         {traitBadges.join(' · ')}
                       </div>
                     </div>

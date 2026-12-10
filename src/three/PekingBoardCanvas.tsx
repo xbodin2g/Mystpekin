@@ -150,11 +150,11 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       presetRef.current.active = false;
     });
 
-    // Twilight Peking 3-point lighting
-    const hemiLight = new THREE.HemisphereLight(0x7c98d6, 0x2c1d30, 0.95);
+    // Warm Twilight Peking 3-point lighting so BD gouache textures & ink lines pop vibrantly
+    const hemiLight = new THREE.HemisphereLight(0xbcd0ff, 0x4b3528, 1.25);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xffcb7d, 1.85);
+    const keyLight = new THREE.DirectionalLight(0xffdfb0, 1.95);
     keyLight.position.set(16, 28, 18);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
@@ -168,7 +168,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.7);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.85);
     rimLight.position.set(-20, 14, -18);
     scene.add(rimLight);
 
@@ -199,10 +199,11 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     scene.add(boardMesh);
 
     // Mini neighborhood courtyard houses
-    const cityHouses = buildMiniCityHouses();
+    const cityHouses = buildMiniCityHouses(maxAniso);
     scene.add(cityHouses);
 
-    // 8 Witness Locations (placed slightly outside the location node toward board edge so pawns remain visible in front!)
+    // 8 Witness Locations
+    // Bijouterie & Salon de Beauté sit INSET between their inner entrance node (±11.8) and the outer road (±18.2)
     const locationIds: LocationId[] = [
       'palais_jade',
       'laverie',
@@ -215,51 +216,54 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     ];
     locationIds.forEach((locId) => {
       const node = BOARD_NODES[locId];
-      const building = buildWitnessBuildingMesh(locId);
-      const len = Math.hypot(node.x, node.z) || 1;
-      const offsetX = (node.x / len) * 2.55;
-      const offsetZ = (node.z / len) * 2.55;
-      building.position.set(node.x + offsetX, 0, node.z + offsetZ);
+      const building = buildWitnessBuildingMesh(locId, maxAniso);
+      if (locId === 'bijouterie') {
+        building.position.set(-14.7, 0, 0);
+      } else if (locId === 'salon_beaute') {
+        building.position.set(14.7, 0, 0);
+      } else {
+        const len = Math.hypot(node.x, node.z) || 1;
+        const offsetX = (node.x / len) * 2.65;
+        const offsetZ = (node.z / len) * 2.65;
+        building.position.set(node.x + offsetX, 0, node.z + offsetZ);
+      }
       // Face toward center of Peking
       building.lookAt(0, 0, 0);
       scene.add(building);
     });
 
-    // Interactive Node Tiles & Highlight Rings
+    // Interactive Node Hit Pads & Highlight Rings (transparent pads let the painted BD board tiles shine!)
     const clickableTargets: THREE.Object3D[] = [];
     const nodeRings = new Map<string, THREE.Mesh>();
 
-    const streetMat = createToonMaterial(0xf5e8cb);
-    const diamondMat = createToonMaterial(0xd93829, {
-      emissive: 0x991b1b,
-      emissiveIntensity: 0.25,
+    const hitPadMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.06,
+      depthWrite: false,
     });
-    const rickshawMat = createToonMaterial(0x10b981, {
-      emissive: 0x047857,
-      emissiveIntensity: 0.25,
+    const locPadMat = createToonMaterial(0xfacc15, {
+      transparent: true,
+      opacity: 0.85,
     });
-    const locPadMat = createToonMaterial(0xfacc15);
 
     Object.values(BOARD_NODES).forEach((node) => {
       const tileGroup = new THREE.Group();
       tileGroup.position.set(node.x, 0.02, node.z);
 
       let padGeo: THREE.BufferGeometry;
-      let padMat = streetMat;
+      let padMat: THREE.Material = hitPadMat;
       if (node.type === 'diamond') {
-        padGeo = new THREE.CylinderGeometry(0.66, 0.72, 0.09, 4);
-        padMat = diamondMat;
+        padGeo = new THREE.CylinderGeometry(0.7, 0.75, 0.06, 4);
       } else if (node.type === 'rickshaw') {
-        padGeo = new THREE.CylinderGeometry(0.88, 0.94, 0.1, 16);
-        padMat = rickshawMat;
+        padGeo = new THREE.CylinderGeometry(0.92, 0.96, 0.06, 16);
       } else if (node.type === 'location') {
-        padGeo = new THREE.CylinderGeometry(0.95, 1.02, 0.1, 16);
+        padGeo = new THREE.CylinderGeometry(0.88, 0.94, 0.09, 16);
         padMat = locPadMat;
       } else if (node.type === 'center') {
-        padGeo = new THREE.CylinderGeometry(1.7, 1.75, 0.08, 24);
-        padMat = locPadMat;
+        padGeo = new THREE.CylinderGeometry(1.75, 1.8, 0.06, 24);
       } else {
-        padGeo = new THREE.CylinderGeometry(0.55, 0.6, 0.07, 14);
+        padGeo = new THREE.CylinderGeometry(0.62, 0.66, 0.05, 14);
       }
 
       const pad = new THREE.Mesh(padGeo, padMat);
@@ -730,6 +734,25 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       controls.dispose();
       boardTexture.dispose();
+      scene.environment?.dispose();
+      scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry) {
+          mesh.geometry.dispose();
+        }
+        const mat = mesh.material;
+        if (Array.isArray(mat)) {
+          mat.forEach((m) => {
+            const anyMat = m as THREE.MeshBasicMaterial;
+            anyMat.map?.dispose();
+            m.dispose();
+          });
+        } else if (mat) {
+          const anyMat = mat as THREE.MeshBasicMaterial;
+          anyMat.map?.dispose();
+          mat.dispose();
+        }
+      });
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);

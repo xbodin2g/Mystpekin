@@ -38,7 +38,7 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0E18]/90 p-4">
-      <div className="w-full max-w-4xl rounded-2xl border border-amber-400/45 bg-[#161B2E] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="w-full max-w-5xl rounded-2xl border border-amber-400/45 bg-[#161B2E] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         <div className="px-6 py-4 bg-[#111524] border-b border-white/10 flex items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs text-amber-300">
@@ -78,7 +78,7 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
               {SUSPECTS.map((s) => {
                 const isEliminated = eliminatedIds.includes(s.id);
                 const isSelected = selectedSuspectId === s.id;
@@ -87,23 +87,33 @@ export const AccusationModal: React.FC<AccusationModalProps> = ({
                     key={s.id}
                     type="button"
                     onClick={() => setSelectedSuspectId(s.id)}
-                    className={`flex items-center gap-3 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`flex flex-col gap-2 p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-amber-400 bg-amber-400/15 ring-2 ring-amber-400/60'
+                        ? 'border-amber-400 bg-[#FDE68A] text-slate-950 ring-2 ring-amber-300'
                         : isEliminated
-                          ? 'border-white/5 bg-black/25 opacity-55 hover:opacity-85'
-                          : 'border-white/15 bg-white/5 hover:border-amber-300/60'
+                          ? 'border-slate-700 bg-[#1B2133] text-slate-400 opacity-55 hover:opacity-85'
+                          : 'border-amber-500/45 bg-[#F5ECD7] text-slate-900 hover:border-[#D93829]'
                     }`}
                   >
-                    <SuspectPortrait suspect={s} eliminated={isEliminated} size="sm" />
-                    <div className="min-w-0">
-                      <div className="font-mono-nums text-[11px] text-amber-300">
-                        N°{s.id}
+                    <SuspectPortrait suspect={s} eliminated={isEliminated} size="full" />
+                    <div className="px-0.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-display font-bold text-sm truncate">
+                          {s.name}
+                        </span>
+                        <span
+                          className={`font-mono-nums text-xs font-bold ${
+                            isEliminated ? 'text-slate-400' : 'text-[#B91C1C]'
+                          }`}
+                        >
+                          N°{s.id}
+                        </span>
                       </div>
-                      <div className="font-semibold text-sm text-[#F5ECD7] truncate">
-                        {s.name}
-                      </div>
-                      <div className="text-[11px] text-slate-400 truncate">
+                      <div
+                        className={`text-[11px] truncate ${
+                          isEliminated ? 'text-slate-400' : 'text-slate-700'
+                        }`}
+                      >
                         {s.title}
                       </div>
                     </div>
