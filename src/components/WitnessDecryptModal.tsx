@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BookOpen,
   Brain,
   CheckCircle2,
   Eye,
@@ -7,10 +8,12 @@ import {
   Grid,
   Grid3X3,
   Lightbulb,
+  Palette,
   RotateCcw,
   RotateCw,
   Sparkles,
   Sun,
+  Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -20,11 +23,14 @@ import { DRAGON_INFO, WITNESSES } from '../game/constants.ts';
 import { DecryptionMode, DragonColor, LocationId, WitnessClue } from '../game/types.ts';
 import { WitnessPortrait } from './WitnessPortrait.tsx';
 
+type CitizenPuzzleVariant = 'taquin' | 'logic' | 'lights' | 'pekidoku' | 'colorsort';
+
 interface WitnessDecryptModalProps {
   witnessId: LocationId;
   clue: WitnessClue;
   initialMode: DecryptionMode;
   onSwitchMode: (mode: DecryptionMode) => void;
+  onOpenNotebook?: () => void;
   onComplete: (autoApply: boolean) => void;
 }
 
@@ -44,15 +50,38 @@ function hashSeed(input: string): number {
   return Math.abs(h);
 }
 
+function defaultCitizenPuzzle(witnessId: LocationId): CitizenPuzzleVariant {
+  switch (witnessId) {
+    case 'palais_jade':
+      return 'taquin';
+    case 'laverie':
+      return 'pekidoku';
+    case 'bijouterie':
+      return 'colorsort';
+    case 'salon_beaute':
+      return 'lights';
+    case 'port':
+      return 'logic';
+    case 'restaurant':
+      return 'pekidoku';
+    default:
+      return 'logic';
+  }
+}
+
 export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
   witnessId,
   clue,
   initialMode,
   onSwitchMode,
+  onOpenNotebook,
   onComplete,
 }) => {
   const witness = WITNESSES[witnessId];
   const [mode, setMode] = useState<DecryptionMode>(initialMode);
+  const [citizenPuzzle, setCitizenPuzzle] = useState<CitizenPuzzleVariant>(() =>
+    defaultCitizenPuzzle(witnessId),
+  );
   const [decoded, setDecoded] = useState(false);
   const [autoApply, setAutoApply] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(voiceService.speaking);
@@ -60,6 +89,10 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
+
+  useEffect(() => {
+    setCitizenPuzzle(defaultCitizenPuzzle(witnessId));
+  }, [witnessId]);
 
   useEffect(() => {
     const unsub = voiceService.subscribe(() => setIsSpeaking(voiceService.speaking));
@@ -107,30 +140,51 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
         />
       );
     }
-    if (witnessId === 'palais_jade' || witnessId === 'port') {
-      return (
-        <TactileSlidingTaquinStage
-          seedKey={`${witnessId}:${clue.rawStatement}`}
-          decoded={decoded}
-          onDecode={markDecoded}
-        />
-      );
-    }
-    if (witnessId === 'laverie' || witnessId === 'bijouterie') {
-      return (
-        <TactileLogicSequenceStage
-          seedKey={`${witnessId}:${clue.rawStatement}`}
-          decoded={decoded}
-          onDecode={markDecoded}
-        />
-      );
-    }
+
+    const seedKey = `${witnessId}:${clue.rawStatement}`;
+    const puzzleTabs: Array<{ id: CitizenPuzzleVariant; label: string }> = [
+      { id: 'pekidoku', label: 'Pékidoku' },
+      { id: 'colorsort', label: 'Tri Couleurs' },
+      { id: 'logic', label: 'Éducation Dragon' },
+      { id: 'taquin', label: 'Taquin' },
+      { id: 'lights', label: 'Lanternes' },
+    ];
+
     return (
-      <TactileLightsOutLanternsStage
-        seedKey={`${witnessId}:${clue.rawStatement}`}
-        decoded={decoded}
-        onDecode={markDecoded}
-      />
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1">
+          {puzzleTabs.map((pt) => (
+            <button
+              key={pt.id}
+              type="button"
+              onClick={() => setCitizenPuzzle(pt.id)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                citizenPuzzle === pt.id
+                  ? 'bg-amber-400 text-[#291410] border-amber-200 shadow'
+                  : 'bg-[#1D0B08] text-amber-200/80 border-amber-500/25 hover:border-amber-400/60'
+              }`}
+            >
+              {pt.label}
+            </button>
+          ))}
+        </div>
+
+        {citizenPuzzle === 'taquin' && (
+          <TactileSlidingTaquinStage seedKey={seedKey} decoded={decoded} onDecode={markDecoded} />
+        )}
+        {citizenPuzzle === 'logic' && (
+          <TactileLogicSequenceStage seedKey={seedKey} decoded={decoded} onDecode={markDecoded} />
+        )}
+        {citizenPuzzle === 'lights' && (
+          <TactileLightsOutLanternsStage seedKey={seedKey} decoded={decoded} onDecode={markDecoded} />
+        )}
+        {citizenPuzzle === 'pekidoku' && (
+          <TactilePekidokuStage seedKey={seedKey} decoded={decoded} onDecode={markDecoded} />
+        )}
+        {citizenPuzzle === 'colorsort' && (
+          <TactileColorSortStage seedKey={seedKey} decoded={decoded} onDecode={markDecoded} />
+        )}
+      </div>
     );
   };
 
@@ -153,35 +207,48 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#1C0C09] border border-amber-400/25">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('classic');
-                onSwitchMode('classic');
-              }}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                mode === 'classic'
-                  ? 'bg-[#D93829] text-white shadow'
-                  : 'text-amber-100/75 hover:text-white'
-              }`}
-            >
-              Classique Plateau
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('tactile');
-                onSwitchMode('tactile');
-              }}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                mode === 'tactile'
-                  ? 'bg-amber-400 text-[#291410] shadow'
-                  : 'text-amber-100/75 hover:text-white'
-              }`}
-            >
-              Moderne (Énigmes)
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenNotebook && (
+              <button
+                type="button"
+                onClick={onOpenNotebook}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4B2318] hover:bg-[#5E2C1E] border border-amber-400/45 text-xs font-bold text-amber-100 cursor-pointer shadow"
+                title="Consulter mes indices et suspects sans quitter l'interrogatoire"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+                <span>Carnet</span>
+              </button>
+            )}
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#1C0C09] border border-amber-400/25">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('classic');
+                  onSwitchMode('classic');
+                }}
+                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mode === 'classic'
+                    ? 'bg-[#D93829] text-white shadow'
+                    : 'text-amber-100/75 hover:text-white'
+                }`}
+              >
+                Classique Plateau
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('tactile');
+                  onSwitchMode('tactile');
+                }}
+                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mode === 'tactile'
+                    ? 'bg-amber-400 text-[#291410] shadow'
+                    : 'text-amber-100/75 hover:text-white'
+                }`}
+              >
+                Moderne (Énigmes)
+              </button>
+            </div>
           </div>
         </div>
 
@@ -229,23 +296,35 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
                       <CheckCircle2 className="w-4 h-4" />
                       <span>Témoignage consigné dans votre carnet</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={toggleVoiceRead}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#D93829] hover:bg-[#B91C1C] text-white text-xs font-bold shadow cursor-pointer"
-                    >
-                      {isSpeaking ? (
-                        <>
-                          <VolumeX className="w-3.5 h-3.5" />
-                          <span>Arrêter la voix</span>
-                        </>
-                      ) : (
-                        <>
-                          <Volume2 className="w-3.5 h-3.5" />
-                          <span>Écouter le témoin</span>
-                        </>
+                    <div className="flex items-center gap-2">
+                      {onOpenNotebook && (
+                        <button
+                          type="button"
+                          onClick={onOpenNotebook}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#4B2318] hover:bg-[#5E2C1E] border border-amber-400/45 text-amber-100 text-xs font-bold shadow cursor-pointer"
+                        >
+                          <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+                          <span>Consulter mon Carnet</span>
+                        </button>
                       )}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={toggleVoiceRead}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#D93829] hover:bg-[#B91C1C] text-white text-xs font-bold shadow cursor-pointer"
+                      >
+                        {isSpeaking ? (
+                          <>
+                            <VolumeX className="w-3.5 h-3.5" />
+                            <span>Arrêter la voix</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>Écouter le témoin</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                   <p className="font-display text-lg sm:text-xl font-bold text-[#3A1810]">
                     « {clue.rawStatement} »
@@ -582,7 +661,7 @@ const ClassicSpyGridStage: React.FC<{
       </div>
 
       <div
-        className="relative h-56 rounded-xl border-2 border-amber-500/60 bg-gradient-to-b from-[#331710] to-[#1D0B08] flex items-center justify-center overflow-hidden cursor-ew-resize select-none"
+        className="relative h-60 rounded-xl border-2 border-amber-500/60 bg-gradient-to-b from-[#331710] to-[#1D0B08] flex items-center justify-center overflow-hidden cursor-ew-resize select-none"
         onPointerMove={(e) => {
           if (e.buttons !== 1) return;
           const rect = e.currentTarget.getBoundingClientRect();
@@ -590,19 +669,19 @@ const ClassicSpyGridStage: React.FC<{
           setOffsetX(Math.max(-60, Math.min(60, Math.round(relX))));
         }}
       >
-        {/* Underlying Scrambled Parchment Letter Matrix */}
+        {/* Underlying Scrambled Parchment Letter Matrix (exact 5x7 cell layout) */}
         <div className="grid grid-cols-7 gap-2 p-4 bg-gradient-to-br from-[#FFF8E6] to-[#F7D99E] rounded-xl border-[3px] border-[#78350F] w-80 shadow-xl">
           {gridCells.map((cell, i) => (
             <div
               key={i}
-              className="h-6 flex items-center justify-center font-mono-nums font-bold text-sm text-[#3A1810]"
+              className="h-6 flex items-center justify-center font-mono-nums font-bold text-sm leading-none text-[#3A1810]"
             >
               {cell.char}
             </div>
           ))}
         </div>
 
-        {/* Perforated Lacquered Rosewood & Brass SPY Card */}
+        {/* Perforated Lacquered Rosewood & Brass SPY Card (identical 5x7 geometry; footer outside flow so holes align pixel-for-pixel!) */}
         <div
           className="absolute grid grid-cols-7 gap-2 p-4 rounded-xl border-[3px] border-[#F59E0B] w-80 shadow-2xl pointer-events-none transition-transform duration-100"
           style={{
@@ -621,7 +700,7 @@ const ClassicSpyGridStage: React.FC<{
               }`}
             />
           ))}
-          <div className="col-span-7 text-center text-[9px] font-bold tracking-[0.22em] text-amber-300 pt-0.5 bg-[#1D0B08]/95 rounded">
+          <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-0.5 text-[9px] font-bold tracking-[0.22em] text-amber-300 bg-[#1D0B08] border border-amber-500/40 rounded">
             GRILLE IMPÉRIALE · S.P.Y.
           </div>
         </div>
@@ -817,67 +896,123 @@ export interface LogicRowSpec {
 }
 
 export function buildLogicRows(seed: number): LogicRowSpec[] {
-  const variant = ((seed % 4) + 4) % 4;
+  const s = Math.abs(seed);
 
   const row1Choices: LogicRowSpec[] = [
     {
-      id: 'loshu',
+      id: 'loshu_1',
       hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
       items: [{ label: '4' }, { label: '9' }, { label: '?' }],
       options: [{ label: '2' }, { label: '3' }, { label: '5' }, { label: '7' }],
       answerIndex: 0,
     },
     {
-      id: 'loshu',
+      id: 'loshu_2',
       hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
       items: [{ label: '8' }, { label: '1' }, { label: '?' }],
       options: [{ label: '4' }, { label: '6' }, { label: '5' }, { label: '9' }],
       answerIndex: 1,
     },
     {
-      id: 'loshu',
+      id: 'loshu_3',
       hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
       items: [{ label: '6' }, { label: '7' }, { label: '?' }],
       options: [{ label: '2' }, { label: '3' }, { label: '4' }, { label: '8' }],
       answerIndex: 0,
     },
     {
-      id: 'loshu',
+      id: 'loshu_4',
       hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
       items: [{ label: '3' }, { label: '5' }, { label: '?' }],
       options: [{ label: '4' }, { label: '6' }, { label: '8' }, { label: '7' }],
       answerIndex: 3,
     },
+    {
+      id: 'loshu_5',
+      hint: 'Carré Lo Shu : la somme des 3 sceaux vaut 15',
+      items: [{ label: '2' }, { label: '7' }, { label: '?' }],
+      options: [{ label: '4' }, { label: '5' }, { label: '6' }, { label: '9' }],
+      answerIndex: 2,
+    },
+    {
+      id: 'triade_24',
+      hint: 'Trio du Palais : produit des deux premiers = résultat',
+      items: [{ label: '3' }, { label: '8' }, { label: '?' }],
+      options: [{ label: '11' }, { label: '18' }, { label: '24' }, { label: '27' }],
+      answerIndex: 2,
+    },
+    {
+      id: 'balance_20',
+      hint: 'Balance du Marchand : la somme des 3 poids vaut 20',
+      items: [{ label: '7' }, { label: '9' }, { label: '?' }],
+      options: [{ label: '3' }, { label: '4' }, { label: '5' }, { label: '6' }],
+      answerIndex: 1,
+    },
+    {
+      id: 'trio_21',
+      hint: 'Lanternes Impériales : somme exacte = 21',
+      items: [{ label: '6' }, { label: '8' }, { label: '?' }],
+      options: [{ label: '5' }, { label: '7' }, { label: '8' }, { label: '9' }],
+      answerIndex: 1,
+    },
   ];
 
   const row2Choices: LogicRowSpec[] = [
     {
-      id: 'suite',
+      id: 'suite_p3',
       hint: 'Suite régulière (+3 à chaque lanterne)',
       items: [{ label: '2' }, { label: '5' }, { label: '8' }, { label: '?' }],
       options: [{ label: '10' }, { label: '11' }, { label: '12' }, { label: '14' }],
       answerIndex: 1,
     },
     {
-      id: 'suite',
+      id: 'suite_p4',
       hint: 'Suite régulière (+4 à chaque lanterne)',
       items: [{ label: '3' }, { label: '7' }, { label: '11' }, { label: '?' }],
       options: [{ label: '13' }, { label: '14' }, { label: '15' }, { label: '16' }],
       answerIndex: 2,
     },
     {
-      id: 'suite',
+      id: 'suite_m4',
       hint: 'Suite décroissante (-4 à chaque étape)',
       items: [{ label: '19' }, { label: '15' }, { label: '11' }, { label: '?' }],
       options: [{ label: '6' }, { label: '7' }, { label: '8' }, { label: '9' }],
       answerIndex: 1,
     },
     {
-      id: 'suite',
+      id: 'suite_x2',
       hint: 'Doublement impérial (×2 à chaque pas)',
       items: [{ label: '2' }, { label: '4' }, { label: '8' }, { label: '?' }],
       options: [{ label: '10' }, { label: '12' }, { label: '16' }, { label: '18' }],
       answerIndex: 2,
+    },
+    {
+      id: 'suite_fib',
+      hint: 'Suite du Sage : chaque chiffre = somme des 2 précédents',
+      items: [{ label: '2' }, { label: '3' }, { label: '5' }, { label: '8' }, { label: '?' }],
+      options: [{ label: '11' }, { label: '12' }, { label: '13' }, { label: '15' }],
+      answerIndex: 2,
+    },
+    {
+      id: 'suite_sq',
+      hint: 'Pas des Tuiles : écart grandissant (+2, +4, +6…)',
+      items: [{ label: '1' }, { label: '3' }, { label: '7' }, { label: '?' }],
+      options: [{ label: '11' }, { label: '12' }, { label: '13' }, { label: '15' }],
+      answerIndex: 2,
+    },
+    {
+      id: 'suite_p5',
+      hint: 'Carillon du Temple (+5 à chaque coup)',
+      items: [{ label: '4' }, { label: '9' }, { label: '14' }, { label: '?' }],
+      options: [{ label: '17' }, { label: '18' }, { label: '19' }, { label: '21' }],
+      answerIndex: 2,
+    },
+    {
+      id: 'suite_alt',
+      hint: 'Alternance du Dragon (+5, puis -2, +5, puis -2)',
+      items: [{ label: '6' }, { label: '11' }, { label: '9' }, { label: '14' }, { label: '?' }],
+      options: [{ label: '10' }, { label: '12' }, { label: '16' }, { label: '19' }],
+      answerIndex: 1,
     },
   ];
 
@@ -890,36 +1025,60 @@ export function buildLogicRows(seed: number): LogicRowSpec[] {
 
   const row3Choices: LogicRowSpec[] = [
     {
-      id: 'cycle',
+      id: 'cycle_1',
       hint: 'Cycle impérial des 3 éléments (龍 · 玉 · 火)',
       items: [seals[0], seals[1], seals[2], seals[0], { label: '?' }],
       options: [seals[0], seals[1], seals[2], seals[3]],
       answerIndex: 1,
     },
     {
-      id: 'cycle',
+      id: 'mirror_1',
       hint: 'Miroir symétrique du temple',
       items: [seals[1], seals[2], seals[3], seals[2], { label: '?' }],
       options: [seals[0], seals[1], seals[2], seals[3]],
       answerIndex: 1,
     },
     {
-      id: 'cycle',
+      id: 'cycle_2',
       hint: 'Ronde des 3 éléments (火 · 龍 · 風)',
       items: [seals[2], seals[0], seals[3], seals[2], seals[0], { label: '?' }],
       options: [seals[0], seals[1], seals[2], seals[3]],
       answerIndex: 3,
     },
     {
-      id: 'cycle',
+      id: 'mirror_2',
       hint: 'Miroir du Pavillon de Jade',
       items: [seals[0], seals[3], seals[1], seals[3], { label: '?' }],
       options: [seals[0], seals[1], seals[2], seals[3]],
       answerIndex: 0,
     },
+    {
+      id: 'pairs_1',
+      hint: 'Sceaux jumeaux par paires (玉 玉 · 火 火 · 龍 ?)',
+      items: [seals[1], seals[1], seals[2], seals[2], seals[0], { label: '?' }],
+      options: [seals[0], seals[1], seals[2], seals[3]],
+      answerIndex: 0,
+    },
+    {
+      id: 'quad_1',
+      hint: 'Garde des Quatre Vents (quel sceau manque à la lignée ?)',
+      items: [seals[3], seals[0], seals[1], { label: '?' }],
+      options: [seals[0], seals[1], seals[2], seals[3]],
+      answerIndex: 2,
+    },
+    {
+      id: 'alt_seals',
+      hint: 'Alternance Vent et Jade (風 · 玉 · 風 · 玉 · ?)',
+      items: [seals[3], seals[1], seals[3], seals[1], { label: '?' }],
+      options: [seals[0], seals[1], seals[2], seals[3]],
+      answerIndex: 3,
+    },
   ];
 
-  return [row1Choices[variant], row2Choices[variant], row3Choices[variant]];
+  const r1 = row1Choices[s % row1Choices.length];
+  const r2 = row2Choices[Math.floor(s / 7) % row2Choices.length];
+  const r3 = row3Choices[Math.floor(s / 13) % row3Choices.length];
+  return [r1, r2, r3];
 }
 
 const TactileLogicSequenceStage: React.FC<{
@@ -1604,3 +1763,507 @@ const TactileShadowLanternStage: React.FC<{
     </div>
   );
 };
+
+/* ============================================================================
+ * MODERN MODE 6: PÉKIDOKU 4x4 (Assimilé Meowdoku — Pavillons & Sceaux Chinois)
+ * ============================================================================ */
+const PEKIDOKU_SIGILS: Record<number, { kanji: string; name: string; bg: string }> = {
+  1: { kanji: '龍', name: 'Dragon', bg: '#B91C1C' },
+  2: { kanji: '玉', name: 'Jade', bg: '#0F766E' },
+  3: { kanji: '金', name: 'Or', bg: '#B45309' },
+  4: { kanji: '蓮', name: 'Lotus', bg: '#7E22CE' },
+};
+
+const PEKIDOKU_PATTERNS: Array<{ solution: number[]; givens: boolean[] }> = [
+  {
+    solution: [
+      1, 2, 3, 4,
+      3, 4, 1, 2,
+      2, 1, 4, 3,
+      4, 3, 2, 1,
+    ],
+    givens: [
+      true, false, true, false,
+      false, true, false, true,
+      true, false, true, false,
+      false, true, false, true,
+    ],
+  },
+  {
+    solution: [
+      2, 4, 1, 3,
+      1, 3, 2, 4,
+      4, 2, 3, 1,
+      3, 1, 4, 2,
+    ],
+    givens: [
+      true, true, false, false,
+      false, false, true, true,
+      true, false, true, false,
+      false, true, false, true,
+    ],
+  },
+  {
+    solution: [
+      4, 1, 2, 3,
+      2, 3, 4, 1,
+      1, 4, 3, 2,
+      3, 2, 1, 4,
+    ],
+    givens: [
+      false, true, true, false,
+      true, false, false, true,
+      false, true, true, false,
+      true, false, false, true,
+    ],
+  },
+  {
+    solution: [
+      3, 1, 4, 2,
+      2, 4, 3, 1,
+      1, 3, 2, 4,
+      4, 2, 1, 3,
+    ],
+    givens: [
+      true, false, false, true,
+      false, true, true, false,
+      true, false, false, true,
+      false, true, true, false,
+    ],
+  },
+];
+
+export function buildPekidokuPuzzle(seed: number): {
+  initial: (number | null)[];
+  solution: number[];
+  fixed: boolean[];
+} {
+  const s = Math.abs(seed);
+  const pat = PEKIDOKU_PATTERNS[s % PEKIDOKU_PATTERNS.length];
+  const syms = [1, 2, 3, 4];
+  for (let i = syms.length - 1; i > 0; i--) {
+    const j = (s + i * 5) % (i + 1);
+    const tmp = syms[i];
+    syms[i] = syms[j];
+    syms[j] = tmp;
+  }
+  const solution = pat.solution.map((v) => syms[v - 1]);
+  const initial = solution.map((v, i) => (pat.givens[i] ? v : null));
+  return { initial, solution, fixed: [...pat.givens] };
+}
+
+export function isPekidokuSolved(board: (number | null)[]): boolean {
+  if (board.some((v) => v === null)) return false;
+  for (let r = 0; r < 4; r++) {
+    const rowSet = new Set([board[r * 4], board[r * 4 + 1], board[r * 4 + 2], board[r * 4 + 3]]);
+    if (rowSet.size !== 4) return false;
+  }
+  for (let c = 0; c < 4; c++) {
+    const colSet = new Set([board[c], board[c + 4], board[c + 8], board[c + 12]]);
+    if (colSet.size !== 4) return false;
+  }
+  for (let br = 0; br < 2; br++) {
+    for (let bc = 0; bc < 2; bc++) {
+      const boxSet = new Set([
+        board[br * 8 + bc * 2],
+        board[br * 8 + bc * 2 + 1],
+        board[br * 8 + 4 + bc * 2],
+        board[br * 8 + 4 + bc * 2 + 1],
+      ]);
+      if (boxSet.size !== 4) return false;
+    }
+  }
+  return true;
+}
+
+const TactilePekidokuStage: React.FC<{
+  seedKey: string;
+  decoded: boolean;
+  onDecode: () => void;
+}> = ({ seedKey, decoded, onDecode }) => {
+  const puzzle = useMemo(() => buildPekidokuPuzzle(hashSeed(seedKey)), [seedKey]);
+  const [board, setBoard] = useState<(number | null)[]>(puzzle.initial);
+  const [selectedCell, setSelectedCell] = useState<number | null>(() => {
+    const firstEmpty = puzzle.initial.findIndex((v) => v === null);
+    return firstEmpty >= 0 ? firstEmpty : null;
+  });
+
+  useEffect(() => {
+    setBoard(puzzle.initial);
+    const firstEmpty = puzzle.initial.findIndex((v) => v === null);
+    setSelectedCell(firstEmpty >= 0 ? firstEmpty : null);
+  }, [puzzle]);
+
+  const solved = isPekidokuSolved(board);
+  const filledCount = board.filter((v) => v !== null).length;
+
+  useEffect(() => {
+    if (solved && !decoded) onDecode();
+  }, [solved, decoded, onDecode]);
+
+  const hasConflict = (idx: number): boolean => {
+    const val = board[idx];
+    if (val === null) return false;
+    const r = Math.floor(idx / 4);
+    const c = idx % 4;
+    const br = Math.floor(r / 2) * 2;
+    const bc = Math.floor(c / 2) * 2;
+    for (let k = 0; k < 4; k++) {
+      const rowIdx = r * 4 + k;
+      if (rowIdx !== idx && board[rowIdx] === val) return true;
+      const colIdx = k * 4 + c;
+      if (colIdx !== idx && board[colIdx] === val) return true;
+    }
+    for (let dr = 0; dr < 2; dr++) {
+      for (let dc = 0; dc < 2; dc++) {
+        const boxIdx = (br + dr) * 4 + (bc + dc);
+        if (boxIdx !== idx && board[boxIdx] === val) return true;
+      }
+    }
+    return false;
+  };
+
+  const assignSymbol = (sym: number | null) => {
+    if (solved || selectedCell === null || puzzle.fixed[selectedCell]) return;
+    soundEngine.playStepTick();
+    setBoard((prev) => {
+      const next = [...prev];
+      next[selectedCell] = sym;
+      return next;
+    });
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-100/90">
+        <span className="flex items-center gap-1.5">
+          <Grid3X3 className="w-4 h-4 text-amber-300" />
+          Pékidoku : chaque ligne, colonne et pavillon 2×2 doit contenir les 4 sceaux différents
+        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono-nums text-amber-300">{filledCount}/16 CASES</span>
+          {!solved && (
+            <button
+              type="button"
+              onClick={() => {
+                const target =
+                  selectedCell !== null && board[selectedCell] !== puzzle.solution[selectedCell]
+                    ? selectedCell
+                    : board.findIndex((v, i) => v !== puzzle.solution[i]);
+                if (target >= 0) {
+                  soundEngine.playStepTick();
+                  setBoard((prev) => {
+                    const next = [...prev];
+                    next[target] = puzzle.solution[target];
+                    return next;
+                  });
+                }
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0F766E]/80 hover:bg-[#0F766E] border border-emerald-400/50 text-[11px] text-emerald-100 cursor-pointer"
+            >
+              <Lightbulb className="w-3 h-3" />
+              <span>Indice</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setBoard(puzzle.initial)}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#3C1C14] border border-amber-400/35 text-[11px] text-amber-200 hover:text-white cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Réinitialiser</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border-2 border-amber-500/45 bg-gradient-to-b from-[#3A1912] to-[#230E0A] p-4 flex flex-col sm:flex-row items-center justify-center gap-5">
+        {/* 4x4 Pagoda Grid */}
+        <div className="grid grid-cols-4 gap-1.5 p-2.5 rounded-xl bg-[#1A0A07] border-2 border-amber-500/55 shadow-inner">
+          {board.map((val, idx) => {
+            const isFixed = puzzle.fixed[idx];
+            const isSel = selectedCell === idx;
+            const conflict = hasConflict(idx);
+            const r = Math.floor(idx / 4);
+            const c = idx % 4;
+            const boxBorderClass = `${c === 1 ? 'mr-1.5' : ''} ${r === 1 ? 'mb-1.5' : ''}`;
+            const sig = val ? PEKIDOKU_SIGILS[val] : null;
+
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  if (!isFixed && !solved) setSelectedCell(idx);
+                }}
+                style={sig ? { backgroundColor: sig.bg } : undefined}
+                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl border-2 flex flex-col items-center justify-center transition-all ${boxBorderClass} ${
+                  conflict
+                    ? 'border-red-400 ring-2 ring-red-400'
+                    : isSel
+                      ? 'border-amber-300 ring-2 ring-amber-300 scale-105'
+                      : isFixed
+                        ? 'border-amber-200/75 opacity-95'
+                        : 'border-amber-500/35 bg-[#2B1510]'
+                } ${isFixed || solved ? 'cursor-default' : 'cursor-pointer hover:border-amber-300'}`}
+              >
+                {sig ? (
+                  <>
+                    <span className="font-display text-lg font-bold text-white leading-none">
+                      {sig.kanji}
+                    </span>
+                    <span className="text-[9px] font-bold text-amber-100/90 mt-0.5">
+                      {val}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs text-amber-300/35 font-bold">?</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Symbol Selector Pad */}
+        <div className="flex flex-wrap sm:flex-col gap-2 justify-center">
+          {[1, 2, 3, 4].map((sym) => {
+            const sig = PEKIDOKU_SIGILS[sym];
+            return (
+              <button
+                key={sym}
+                type="button"
+                disabled={solved || selectedCell === null || puzzle.fixed[selectedCell]}
+                onClick={() => assignSymbol(sym)}
+                style={{ backgroundColor: sig.bg }}
+                className="px-3 py-2 rounded-xl border-2 border-amber-300/60 text-white font-display font-bold text-sm flex items-center gap-2 shadow hover:scale-105 transition-transform cursor-pointer disabled:opacity-45"
+              >
+                <span className="text-base">{sig.kanji}</span>
+                <span className="text-xs font-sans">{sig.name}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            disabled={solved || selectedCell === null || puzzle.fixed[selectedCell]}
+            onClick={() => assignSymbol(null)}
+            className="px-3 py-1.5 rounded-xl border border-amber-400/35 bg-[#2B1510] text-amber-200 text-xs font-bold hover:text-white cursor-pointer disabled:opacity-40"
+          >
+            Effacer
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * MODERN MODE 7: TRI DES LANTERNES / ÉPICES (Assimilé Color Sort)
+ * ============================================================================ */
+const SORT_COLORS: Record<number, { name: string; hex: string; border: string }> = {
+  1: { name: 'Rubis', hex: '#DC2626', border: '#FCA5A5' },
+  2: { name: 'Jade', hex: '#10B981', border: '#A7F3D0' },
+  3: { name: 'Safran', hex: '#F59E0B', border: '#FDE68A' },
+  4: { name: 'Indigo', hex: '#3B82F6', border: '#BFDBFE' },
+};
+
+export function createSolvableColorSort(seed: number): number[][] {
+  const jars: number[][] = [
+    [1, 1, 1, 1],
+    [2, 2, 2, 2],
+    [3, 3, 3, 3],
+    [4, 4, 4, 4],
+    [],
+    [],
+  ];
+
+  const flat = [
+    1, 2, 3, 4,
+    2, 3, 4, 1,
+    3, 4, 1, 2,
+    4, 1, 2, 3,
+  ];
+  let rng = Math.abs(seed) || 37;
+  for (let i = flat.length - 1; i > 0; i--) {
+    rng = (rng * 1664525 + 1013904223) >>> 0;
+    const j = rng % (i + 1);
+    const tmp = flat[i];
+    flat[i] = flat[j];
+    flat[j] = tmp;
+  }
+
+  for (let j = 0; j < 4; j++) {
+    jars[j] = flat.slice(j * 4, j * 4 + 4);
+  }
+
+  const alreadyUniform = jars
+    .slice(0, 4)
+    .every((tube) => tube.every((c) => c === tube[0]));
+  if (alreadyUniform) {
+    const tmp = jars[0][3];
+    jars[0][3] = jars[1][3];
+    jars[1][3] = tmp;
+  }
+  return jars;
+}
+
+export function isColorSortSolved(jars: number[][]): boolean {
+  return jars.every(
+    (tube) => tube.length === 0 || (tube.length === 4 && tube.every((c) => c === tube[0])),
+  );
+}
+
+const TactileColorSortStage: React.FC<{
+  seedKey: string;
+  decoded: boolean;
+  onDecode: () => void;
+}> = ({ seedKey, decoded, onDecode }) => {
+  const initialJars = useMemo(() => createSolvableColorSort(hashSeed(seedKey)), [seedKey]);
+  const [jars, setJars] = useState<number[][]>(initialJars);
+  const [history, setHistory] = useState<number[][][]>([]);
+  const [selectedJar, setSelectedJar] = useState<number | null>(null);
+
+  useEffect(() => {
+    setJars(initialJars);
+    setHistory([]);
+    setSelectedJar(null);
+  }, [initialJars]);
+
+  const solved = isColorSortSolved(jars);
+  const completedJars = jars.filter(
+    (t) => t.length === 4 && t.every((c) => c === t[0]),
+  ).length;
+
+  useEffect(() => {
+    if (solved && !decoded) onDecode();
+  }, [solved, decoded, onDecode]);
+
+  const canPour = (fromIdx: number, toIdx: number): boolean => {
+    if (fromIdx === toIdx) return false;
+    const src = jars[fromIdx];
+    const dst = jars[toIdx];
+    if (src.length === 0 || dst.length >= 4) return false;
+    if (dst.length === 0) return true;
+    return src[src.length - 1] === dst[dst.length - 1];
+  };
+
+  const handleJarClick = (idx: number) => {
+    if (solved) return;
+    if (selectedJar === null) {
+      if (jars[idx].length > 0) {
+        soundEngine.playStepTick();
+        setSelectedJar(idx);
+      }
+      return;
+    }
+    if (selectedJar === idx) {
+      setSelectedJar(null);
+      return;
+    }
+    if (canPour(selectedJar, idx)) {
+      soundEngine.playCardFlip();
+      const prevCopy = jars.map((t) => [...t]);
+      const next = jars.map((t) => [...t]);
+      const movingColor = next[selectedJar][next[selectedJar].length - 1];
+      while (
+        next[selectedJar].length > 0 &&
+        next[selectedJar][next[selectedJar].length - 1] === movingColor &&
+        next[idx].length < 4
+      ) {
+        next[idx].push(next[selectedJar].pop()!);
+      }
+      setHistory((h) => [...h, prevCopy]);
+      setJars(next);
+      setSelectedJar(null);
+    } else if (jars[idx].length > 0) {
+      soundEngine.playStepTick();
+      setSelectedJar(idx);
+    } else {
+      setSelectedJar(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-100/90">
+        <span className="flex items-center gap-1.5">
+          <Palette className="w-4 h-4 text-amber-300" />
+          Tri des Lanternes : regroupez les perles de même couleur dans chaque jarre
+        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono-nums text-amber-300">{completedJars}/4 JARRES</span>
+          <button
+            type="button"
+            disabled={history.length === 0 || solved}
+            onClick={() => {
+              if (history.length === 0) return;
+              const prev = history[history.length - 1];
+              setJars(prev);
+              setHistory((h) => h.slice(0, -1));
+              setSelectedJar(null);
+            }}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#3C1C14] border border-amber-400/35 text-[11px] text-amber-200 hover:text-white cursor-pointer disabled:opacity-40"
+          >
+            <Undo2 className="w-3 h-3" />
+            <span>Annuler</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setJars(initialJars);
+              setHistory([]);
+              setSelectedJar(null);
+            }}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#3C1C14] border border-amber-400/35 text-[11px] text-amber-200 hover:text-white cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Réinitialiser</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border-2 border-amber-500/45 bg-gradient-to-b from-[#3A1912] to-[#230E0A] p-4 flex flex-wrap items-end justify-center gap-3 sm:gap-4 min-h-48">
+        {jars.map((tube, idx) => {
+          const isSelected = selectedJar === idx;
+          const isValidTarget = selectedJar !== null && canPour(selectedJar, idx);
+          const isUniformFull =
+            tube.length === 4 && tube.every((c) => c === tube[0]);
+
+          return (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => handleJarClick(idx)}
+              className={`w-12 sm:w-14 h-36 rounded-b-2xl rounded-t-lg border-2 p-1.5 flex flex-col-reverse items-center justify-start gap-1.5 transition-all cursor-pointer ${
+                isSelected
+                  ? '-translate-y-2 border-amber-300 ring-2 ring-amber-300 bg-[#2F1510]'
+                  : isValidTarget
+                    ? 'border-emerald-300 ring-2 ring-emerald-400/70 bg-[#1B3328]/70'
+                    : isUniformFull
+                      ? 'border-amber-300 bg-[#2A1912]'
+                      : 'border-amber-500/45 bg-[#1B0A07]/90 hover:border-amber-300/80'
+              }`}
+            >
+              {tube.map((colorId, bIdx) => {
+                const col = SORT_COLORS[colorId];
+                const isTopSelected = isSelected && bIdx === tube.length - 1;
+                return (
+                  <span
+                    key={bIdx}
+                    style={{
+                      backgroundColor: col.hex,
+                      borderColor: col.border,
+                    }}
+                    className={`w-7 h-7 sm:w-8 sm:h-6 rounded-full border-2 shadow-md transition-transform ${
+                      isTopSelected ? '-translate-y-1.5 scale-110' : ''
+                    }`}
+                    title={col.name}
+                  />
+                );
+              })}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+

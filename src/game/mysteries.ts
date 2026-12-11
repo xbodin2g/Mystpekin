@@ -8,6 +8,8 @@ import imgPinkLaundry from '../assets/images/mystery_pink_laundry_1796922054324.
 import imgLacquerDuck from '../assets/images/mystery_lacquer_duck_1796922055234.jpg';
 import imgSilverMirror from '../assets/images/mystery_silver_mirror_1796922055474.jpg';
 import imgPortJunk from '../assets/images/mystery_port_junk_1796922056504.jpg';
+import imgSilentBell from '../assets/images/mystery_silent_bell_1796977001678.jpg';
+import imgGoldenLantern from '../assets/images/mystery_golden_lantern_1796977004162.jpg';
 import { buildConsistentClues, validateMysterySolvable } from './solver.ts';
 import { Mystery } from './types.ts';
 
@@ -253,6 +255,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     culpritId: 8, // Ding-Dong
     hidingDragon: 'gold',
     liarIds: ['bijouterie', 'port'],
+    imagePath: imgSilentBell,
     illustrationSpec: {
       palette: 'gold',
       landmark: 'temple',
@@ -270,6 +273,7 @@ export const CURATED_MYSTERIES: Mystery[] = [
     culpritId: 4, // Haie-Holi
     hidingDragon: 'green',
     liarIds: ['palais_jade', 'salon_beaute'],
+    imagePath: imgGoldenLantern,
     illustrationSpec: {
       palette: 'jade',
       landmark: 'palais_jade',

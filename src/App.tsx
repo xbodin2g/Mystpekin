@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   BookOpen,
   Camera,
@@ -12,8 +13,10 @@ import {
   Home,
   MapPin,
   Moon,
+  Navigation,
   Sparkles,
   Sun,
+  SunMoon,
   Trophy,
   Volume2,
   VolumeX,
@@ -62,6 +65,7 @@ import {
   DecryptionMode,
   DragonColor,
   GameState,
+  LocationId,
   Mystery,
   PlayMode,
 } from './game/types.ts';
@@ -70,6 +74,17 @@ import {
   LightingMode,
   PekingBoardCanvas,
 } from './three/PekingBoardCanvas.tsx';
+
+const ALL_MEMO_LOCATIONS: LocationId[] = [
+  'palais_jade',
+  'laverie',
+  'marche',
+  'salon_beaute',
+  'port',
+  'restaurant',
+  'temple',
+  'bijouterie',
+];
 
 const CUSTOM_MYSTERIES_STORAGE_KEY = 'pekin_custom_mysteries_v1';
 const CUSTOM_WS_URL_STORAGE_KEY = 'pekin_ws_server_url_v1';
@@ -105,8 +120,11 @@ export default function App() {
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('orbit');
   const [cameraTrigger, setCameraTrigger] = useState(0);
   const [autoFollowCamera, setAutoFollowCamera] = useState(true);
-  const [lightingMode, setLightingMode] = useState<LightingMode>('twilight');
+  const [lightingMode, setLightingMode] = useState<LightingMode>('auto');
   const [cameraBubbleOpen, setCameraBubbleOpen] = useState(false);
+  const [memoBubbleOpen, setMemoBubbleOpen] = useState(false);
+  const [guideTargetLocationId, setGuideTargetLocationId] = useState<LocationId | null>(null);
+  const [guideTrigger, setGuideTrigger] = useState(0);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -650,6 +668,22 @@ export default function App() {
     overview: 'Ensemble',
   };
 
+  const cycleLightingMode = () => {
+    setLightingMode((m) => (m === 'auto' ? 'twilight' : m === 'twilight' ? 'day' : 'auto'));
+  };
+
+  const lightingLabels: Record<LightingMode, string> = {
+    auto: 'AUTO · JOUR/NUIT',
+    twilight: 'CRÉPUSCULE',
+    day: 'JOUR',
+  };
+
+  const handleGuideToWitness = (locId: LocationId) => {
+    soundEngine.playStepTick();
+    setGuideTargetLocationId(locId);
+    setGuideTrigger((t) => t + 1);
+  };
+
   const witnessTargets = reachableTargets.filter((t) => t.kind === 'witness');
   const dragonTargets = reachableTargets.filter((t) => t.kind === 'dragon');
   const exactCount = reachableTargets.filter((t) => t.kind === 'exact').length;
@@ -663,7 +697,10 @@ export default function App() {
         cameraTrigger={cameraTrigger}
         autoFollowCamera={autoFollowCamera}
         lightingMode={lightingMode}
+        guideTargetLocationId={guideTargetLocationId}
+        guideTrigger={guideTrigger}
         canLocalInteract={canLocalInteract}
+        onPresetAutoChange={(preset) => setCameraPreset(preset)}
         onRollDiceClick={dispatchRollDice}
         onSelectTargetNode={dispatchMoveToTarget}
         onSelectAccuseDragon={(dNodeId) => setConfirmDragonAccuseNode(dNodeId)}
@@ -732,20 +769,16 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() =>
-              setLightingMode((m) => (m === 'twilight' ? 'day' : 'twilight'))
-            }
+            onClick={cycleLightingMode}
             className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
-            title={
-              lightingMode === 'twilight'
-                ? 'Passer en lumière du jour'
-                : 'Passer en mode crépuscule'
-            }
+            title={`Éclairage (${lightingLabels[lightingMode]}) — cliquer pour changer`}
           >
-            {lightingMode === 'twilight' ? (
-              <Sun className="w-4 h-4 text-amber-300" />
+            {lightingMode === 'auto' ? (
+              <SunMoon className="w-4 h-4 text-amber-300" />
+            ) : lightingMode === 'twilight' ? (
+              <Moon className="w-4 h-4 text-amber-300" />
             ) : (
-              <Moon className="w-4 h-4 text-sky-300" />
+              <Sun className="w-4 h-4 text-yellow-300" />
             )}
           </button>
           <button
@@ -768,22 +801,104 @@ export default function App() {
       </header>
       <OfflineIndicator />
 
-      {/* COLLAPSIBLE FLOATING SIDE CAMERA BUBBLE */}
+      {/* COLLAPSIBLE FLOATING SIDE BUBBLES: CAMERA + LIEUX & TÉMOINS GUIDE */}
       <aside className="fixed top-20 right-3 sm:right-4 z-20 flex flex-col items-end gap-2 pointer-events-none">
-        <button
-          type="button"
-          onClick={() => setCameraBubbleOpen((o) => !o)}
-          className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#2D1611]/95 hover:bg-[#3B1D16] border-2 border-amber-400/50 text-xs font-bold text-[#FFF3D6] shadow-xl transition-colors cursor-pointer"
-          title="Paramètres de vue 3D"
-        >
-          <Camera className="w-4 h-4 text-amber-300" />
-          <span>Vue · {cameraLabels[cameraPreset]}</span>
-          {cameraBubbleOpen ? (
-            <ChevronUp className="w-3.5 h-3.5 text-amber-300" />
-          ) : (
-            <ChevronDown className="w-3.5 h-3.5 text-amber-300" />
-          )}
-        </button>
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setMemoBubbleOpen((o) => !o);
+              setCameraBubbleOpen(false);
+            }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#102E27]/95 hover:bg-[#144036] border-2 border-emerald-400/55 text-xs font-bold text-[#ECFDF5] shadow-xl transition-colors cursor-pointer"
+            title="Mémo des 8 lieux & guidage par le Dragon Vert"
+          >
+            <Navigation className="w-4 h-4 text-emerald-300" />
+            <span>Lieux & Témoins</span>
+            {memoBubbleOpen ? (
+              <ChevronUp className="w-3.5 h-3.5 text-emerald-300" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 text-emerald-300" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setCameraBubbleOpen((o) => !o);
+              setMemoBubbleOpen(false);
+            }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#2D1611]/95 hover:bg-[#3B1D16] border-2 border-amber-400/50 text-xs font-bold text-[#FFF3D6] shadow-xl transition-colors cursor-pointer"
+            title="Paramètres de vue 3D"
+          >
+            <Camera className="w-4 h-4 text-amber-300" />
+            <span>Vue · {cameraLabels[cameraPreset]}</span>
+            {cameraBubbleOpen ? (
+              <ChevronUp className="w-3.5 h-3.5 text-amber-300" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 text-amber-300" />
+            )}
+          </button>
+        </div>
+
+        {memoBubbleOpen && (
+          <div className="pointer-events-auto w-72 max-h-[65dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-emerald-400/55 bg-[#201310]/96 p-3.5 shadow-2xl space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                Lieux & Témoins (Guidage Dragon)
+              </div>
+            </div>
+            <p className="text-[11px] text-amber-100/80 leading-snug">
+              Touchez un lieu : la caméra passe en Zénith et le Dragon Émeraude survole le chemin depuis votre pousse-pousse.
+            </p>
+            <div className="space-y-1.5">
+              {ALL_MEMO_LOCATIONS.map((locId) => {
+                const info = WITNESSES[locId];
+                const visited = Boolean(
+                  localNotebookPlayer?.clues.some((c) => c.witnessId === locId),
+                );
+                const roleTag =
+                  info.kind === 'sage'
+                    ? 'Sage (Vérité)'
+                    : info.kind === 'spy'
+                      ? 'Espion (Dragon)'
+                      : 'Citoyen';
+                return (
+                  <button
+                    key={locId}
+                    type="button"
+                    onClick={() => handleGuideToWitness(locId)}
+                    className={`w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                      guideTargetLocationId === locId
+                        ? 'bg-emerald-900/50 border-emerald-300 text-white'
+                        : 'bg-[#170B08]/90 hover:bg-[#311A13] border-amber-500/25 text-amber-100'
+                    }`}
+                  >
+                    <span
+                      className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/60 shadow"
+                      style={{ backgroundColor: info.roofColor }}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-display font-bold text-xs text-[#FFF3D6] truncate">
+                          {info.locationName}
+                        </span>
+                        {visited && (
+                          <span className="text-[10px] font-bold text-emerald-300 shrink-0">
+                            ✓ Vu
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-amber-200/80 truncate">
+                        {info.witnessName} · {roleTag}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {cameraBubbleOpen && (
           <div className="pointer-events-auto w-56 rounded-2xl bd-panel border-amber-400/55 bg-[#2D1611]/96 p-3.5 shadow-2xl space-y-3">
@@ -818,24 +933,26 @@ export default function App() {
             <div className="pt-2 border-t border-amber-500/20 space-y-2">
               <button
                 type="button"
-                onClick={() =>
-                  setLightingMode((m) => (m === 'twilight' ? 'day' : 'twilight'))
-                }
+                onClick={cycleLightingMode}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                  lightingMode === 'twilight'
-                    ? 'bg-indigo-950/60 border-amber-400/60 text-amber-200'
-                    : 'bg-sky-800/45 border-sky-300/60 text-sky-100'
+                  lightingMode === 'auto'
+                    ? 'bg-amber-700/35 border-amber-400/65 text-amber-100'
+                    : lightingMode === 'twilight'
+                      ? 'bg-indigo-950/60 border-amber-400/60 text-amber-200'
+                      : 'bg-sky-800/45 border-sky-300/60 text-sky-100'
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5">
-                  {lightingMode === 'twilight' ? (
+                  {lightingMode === 'auto' ? (
+                    <SunMoon className="w-3.5 h-3.5 text-amber-300" />
+                  ) : lightingMode === 'twilight' ? (
                     <Moon className="w-3.5 h-3.5 text-amber-300" />
                   ) : (
                     <Sun className="w-3.5 h-3.5 text-yellow-300" />
                   )}
                   <span>Lumière</span>
                 </span>
-                <span>{lightingMode === 'twilight' ? 'CRÉPUSCULE' : 'JOUR'}</span>
+                <span className="text-[10px]">{lightingLabels[lightingMode]}</span>
               </button>
 
               <button
@@ -1068,13 +1185,28 @@ export default function App() {
           </div>
         )}
 
-      {/* INDIC CARD MODAL */}
+      {/* INDIC CARD MODAL WITH 3D FLIP ENTRANCE ANIMATION */}
       {canLocalInteract &&
         gameState.phase === 'INDIC_CARD_MODAL' &&
         gameState.activeIndicCard && (
-          <div className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-[#1A0B08]/80 p-3 sm:p-4 overflow-y-auto pekin-scroll">
-            <div className="max-w-md w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-red-400/80 bg-[#3B1312] p-4 shadow-2xl text-center space-y-4 my-auto">
-              <div className="bd-paper rounded-xl p-6 space-y-3">
+          <div
+            className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-[#1A0B08]/80 p-3 sm:p-4 overflow-y-auto pekin-scroll"
+            style={{ perspective: '1200px' }}
+          >
+            <motion.div
+              key={`${gameState.turnNumber}-${gameState.activeIndicCard.id}`}
+              initial={{ opacity: 0, rotateY: -95, y: 24, scale: 0.84 }}
+              animate={{ opacity: 1, rotateY: 0, y: 0, scale: 1 }}
+              transition={{ duration: 0.58, ease: [0.16, 1, 0.3, 1] }}
+              className="max-w-md w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-red-400/80 bg-[#3B1312] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.75)] text-center space-y-4 my-auto"
+            >
+              <div className="bd-paper rounded-xl p-6 space-y-3 relative overflow-hidden">
+                <motion.div
+                  initial={{ x: '-120%' }}
+                  animate={{ x: '220%' }}
+                  transition={{ duration: 0.9, delay: 0.2 }}
+                  className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/35 to-transparent -skew-x-12 pointer-events-none"
+                />
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#D93829] text-white text-xs font-bold tracking-wide">
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>CARTE INDIC · CARREAU ROUGE</span>
@@ -1093,7 +1225,7 @@ export default function App() {
               >
                 Appliquer la carte Indic
               </button>
-            </div>
+            </motion.div>
           </div>
         )}
 
@@ -1128,7 +1260,7 @@ export default function App() {
         </div>
       )}
 
-      {/* WITNESS DECRYPTION WORKSHOP (2 MODES) */}
+      {/* WITNESS DECRYPTION WORKSHOP (2 MODES + DIRECT CARNET ACCESS) */}
       {canLocalInteract &&
         gameState.phase === 'WITNESS_DECRYPT' &&
         gameState.activeWitnessId && (
@@ -1143,6 +1275,7 @@ export default function App() {
                 setGameState((s) => (s ? { ...s, decryptionMode: mode } : s));
               }
             }}
+            onOpenNotebook={() => setDrawerOpen(true)}
             onComplete={dispatchCompleteDecrypt}
           />
         )}

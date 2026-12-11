@@ -101,42 +101,7 @@ export function createBoardSurfaceTexture(maxAnisotropy: number): THREE.CanvasTe
       ctx.fillRect(40, 40, size - 80, size - 80);
     }
 
-    // 3. Winding Canal across the lower third (Temple -> Restaurant -> Port)
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(size * 0.03, size * 0.62);
-    ctx.bezierCurveTo(
-      size * 0.22,
-      size * 0.8,
-      size * 0.45,
-      size * 0.87,
-      size * 0.62,
-      size * 0.85,
-    );
-    ctx.bezierCurveTo(
-      size * 0.8,
-      size * 0.83,
-      size * 0.92,
-      size * 0.69,
-      size * 0.97,
-      size * 0.56,
-    );
-    ctx.lineWidth = 104;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(22, 78, 130, 0.72)';
-    ctx.stroke();
-
-    ctx.lineWidth = 70;
-    ctx.strokeStyle = 'rgba(46, 125, 189, 0.82)';
-    ctx.stroke();
-
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.52)';
-    ctx.setLineDash([28, 34]);
-    ctx.stroke();
-    ctx.restore();
-
-    // 4. Sinuous Peking Streets rendered as smooth quadratic splines along ROAD_SPLINES
+    // 3. Sinuous Peking Streets rendered as smooth quadratic splines along ROAD_SPLINES
     const splinePtsList = ROAD_SPLINES.map((chain) =>
       chain.map((id) => toPx(BOARD_NODES[id].x, BOARD_NODES[id].z)),
     );
@@ -683,17 +648,20 @@ export function buildWitnessBuildingMesh(
     });
   } else {
     // Double-tiered curved hipped pagoda roof (Palais de Jade, Laverie, Bijouterie, Restaurant, Port, Salon de Beauté)
-    const roof1 = new THREE.Mesh(new THREE.ConeGeometry(2.5, 0.9, 4), roofMat);
+    // Pre-rotate pyramid geometry by 45deg BEFORE scaling so eaves stay strictly orthogonal to walls (never skewed)
+    const roof1Geo = new THREE.ConeGeometry(2.5, 0.9, 4);
+    roof1Geo.rotateY(Math.PI / 4);
+    const roof1 = new THREE.Mesh(roof1Geo, roofMat);
     roof1.position.y = 2.35;
-    roof1.rotation.y = Math.PI / 4;
     roof1.scale.set(1.12, 1, 0.92);
     roof1.castShadow = true;
     addInkOutline(roof1, 1.045);
     group.add(roof1);
 
-    const roof2 = new THREE.Mesh(new THREE.ConeGeometry(1.62, 0.8, 4), roofMat);
+    const roof2Geo = new THREE.ConeGeometry(1.62, 0.8, 4);
+    roof2Geo.rotateY(Math.PI / 4);
+    const roof2 = new THREE.Mesh(roof2Geo, roofMat);
     roof2.position.y = 3.0;
-    roof2.rotation.y = Math.PI / 4;
     roof2.scale.set(1.12, 1, 0.92);
     roof2.castShadow = true;
     addInkOutline(roof2, 1.05);
@@ -1393,13 +1361,11 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
       cluster.add(win);
     });
 
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(spot.compound ? 1.12 : 0.92, 0.56, 4),
-      rMat,
-    );
+    const roofGeo = new THREE.ConeGeometry(spot.compound ? 1.04 : 0.86, 0.56, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    const roof = new THREE.Mesh(roofGeo, rMat);
     roof.position.set(0, 0.1 + houseH + 0.25, bodyZ);
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.12, 1, 0.86);
+    roof.scale.set(1.08, 1, 0.84);
     roof.castShadow = true;
     addInkOutline(roof, 1.05);
     cluster.add(roof);
@@ -1412,9 +1378,11 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
       addInkOutline(sideWing, 1.05);
       cluster.add(sideWing);
 
-      const wingRoof = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.34, 4), rMat);
+      const wingRoofGeo = new THREE.ConeGeometry(0.48, 0.34, 4);
+      wingRoofGeo.rotateY(Math.PI / 4);
+      const wingRoof = new THREE.Mesh(wingRoofGeo, rMat);
       wingRoof.position.set(-0.68, 0.76, 0.28);
-      wingRoof.rotation.y = Math.PI / 4;
+      wingRoof.scale.set(0.84, 1, 1.18);
       addInkOutline(wingRoof, 1.06);
       cluster.add(wingRoof);
 
@@ -1425,20 +1393,20 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
       cluster.add(wall);
 
       const miniLantern = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), miniLanternMat);
-      miniLantern.position.set(0.4, 0.65, 0.25);
+      miniLantern.position.set(0.42, 0.58, 0.52);
       cluster.add(miniLantern);
     }
 
-    // 4. Optional miniature Peking courtyard tree
-    if (spot.hasTree) {
-      const tx = spot.compound ? 0.62 : 0.48;
-      const tz = spot.compound ? 0.36 : 0.35;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.35, 6), trunkMat);
-      trunk.position.set(tx, 0.26, tz);
+    // 4. Miniature courtyard tree placed well clear of roof eaves (compound courtyards only)
+    if (spot.hasTree && spot.compound) {
+      const tx = 0.84;
+      const tz = 0.62;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.32, 6), trunkMat);
+      trunk.position.set(tx, 0.24, tz);
       cluster.add(trunk);
 
-      const foliage = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), treeMat);
-      foliage.position.set(tx, 0.52, tz);
+      const foliage = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), treeMat);
+      foliage.position.set(tx, 0.48, tz);
       foliage.castShadow = true;
       addInkOutline(foliage, 1.07);
       cluster.add(foliage);
@@ -1594,37 +1562,33 @@ export function buildWoodenDieMesh(maxAnisotropy = 4): THREE.Group {
 
 /**
  * Builds blooming 3D Chinese cherry blossom trees (Cerisiers de Pékin)
- * nestled cleanly in park clearings between avenues and along the canal.
+ * with uniform monochrome sakura foliage, positioned strictly clear of all buildings and roads.
  */
+export const CHERRY_TREE_SPOTS: Array<{ x: number; z: number; scale: number; rot: number }> = [
+  { x: -11.2, z: -14.2, scale: 0.96, rot: 1.2 },
+  { x: 11.2, z: -14.2, scale: 0.96, rot: 2.8 },
+  { x: -11.2, z: 14.2, scale: 0.96, rot: 0.6 },
+  { x: 11.2, z: 14.2, scale: 0.96, rot: 1.9 },
+  { x: -5.2, z: -15.0, scale: 0.92, rot: 0.4 },
+  { x: 5.2, z: -15.0, scale: 0.92, rot: 1.8 },
+  { x: -5.2, z: 15.0, scale: 0.92, rot: 2.3 },
+  { x: 5.2, z: 15.0, scale: 0.92, rot: 0.9 },
+  { x: -3.4, z: -7.2, scale: 0.85, rot: 2.1 },
+  { x: 3.4, z: 7.2, scale: 0.85, rot: 0.3 },
+];
+
 export function buildCherryBlossomTrees(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'cherry_blossoms';
 
   const barkMat = createToonMaterial(0x5c2e14);
-  const blossomLightMat = createToonMaterial(0xfbcfe8, {
-    emissive: 0xf472b6,
-    emissiveIntensity: 0.08,
-  });
-  const blossomDeepMat = createToonMaterial(0xf472b6, {
+  // Uniform monochrome sakura pink foliage across all trees
+  const blossomUniformMat = createToonMaterial(0xf472b6, {
     emissive: 0xdb2777,
-    emissiveIntensity: 0.08,
+    emissiveIntensity: 0.06,
   });
-  const blossomCreamMat = createToonMaterial(0xfef2f2);
 
-  const spots: Array<{ x: number; z: number; scale: number; rot: number }> = [
-    { x: -18.5, z: -18.5, scale: 1.2, rot: 0.4 },
-    { x: 18.5, z: -18.5, scale: 1.15, rot: 1.8 },
-    { x: -18.5, z: 18.5, scale: 1.2, rot: 2.3 },
-    { x: 18.5, z: 18.5, scale: 1.15, rot: 0.9 },
-    { x: -11.2, z: -14.2, scale: 0.98, rot: 1.2 },
-    { x: 11.2, z: -14.2, scale: 0.98, rot: 2.8 },
-    { x: -11.2, z: 14.2, scale: 0.96, rot: 0.6 },
-    { x: 11.2, z: 14.2, scale: 0.96, rot: 1.9 },
-    { x: -2.8, z: -6.5, scale: 0.88, rot: 2.1 },
-    { x: 2.8, z: 6.5, scale: 0.88, rot: 0.3 },
-  ];
-
-  spots.forEach((sp, idx) => {
+  CHERRY_TREE_SPOTS.forEach((sp, idx) => {
     const tree = new THREE.Group();
 
     const trunk = new THREE.Mesh(
@@ -1645,15 +1609,15 @@ export function buildCherryBlossomTrees(): THREE.Group {
     branch1.rotation.z = -0.58;
     tree.add(branch1);
 
-    const puffs: Array<{ x: number; y: number; z: number; r: number; mat: THREE.Material }> = [
-      { x: 0, y: 1.56, z: 0, r: 0.56, mat: blossomDeepMat },
-      { x: -0.36, y: 1.4, z: 0.22, r: 0.42, mat: blossomLightMat },
-      { x: 0.38, y: 1.44, z: -0.18, r: 0.44, mat: blossomLightMat },
-      { x: 0.1, y: 1.72, z: 0.26, r: 0.34, mat: blossomCreamMat },
-      { x: -0.18, y: 1.66, z: -0.26, r: 0.35, mat: blossomDeepMat },
+    const puffs: Array<{ x: number; y: number; z: number; r: number }> = [
+      { x: 0, y: 1.56, z: 0, r: 0.56 },
+      { x: -0.36, y: 1.4, z: 0.22, r: 0.42 },
+      { x: 0.38, y: 1.44, z: -0.18, r: 0.44 },
+      { x: 0.1, y: 1.72, z: 0.26, r: 0.34 },
+      { x: -0.18, y: 1.66, z: -0.26, r: 0.35 },
     ];
     puffs.forEach((pf) => {
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(pf.r, 1), pf.mat);
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(pf.r, 1), blossomUniformMat);
       puff.position.set(pf.x, pf.y, pf.z);
       puff.castShadow = true;
       addInkOutline(puff, 1.055);
@@ -1666,14 +1630,90 @@ export function buildCherryBlossomTrees(): THREE.Group {
     group.add(tree);
   });
 
-  group.userData.blossomMats = [blossomLightMat, blossomDeepMat];
+  group.userData.blossomMats = [blossomUniformMat];
+  return group;
+}
+
+/**
+ * Builds the flying emerald-jade serpentine Chinese guide dragon (style of the intro animation)
+ * that leads the player from their pawn to any selected witness location.
+ */
+export function buildGuideDragonMesh(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'guide_emerald_dragon';
+
+  const scaleTex = createDragonScaleTexture('#10B981', '#6EE7B7');
+  const jadeMat = createToonMaterial(0xffffff, {
+    map: scaleTex,
+    emissive: 0x059669,
+    emissiveIntensity: 0.42,
+  });
+  const goldMat = createToonMaterial(0xfacc15, {
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.25,
+  });
+  const bellyMat = createToonMaterial(0xfef08a);
+  const eyeMat = createToonMaterial(0xffffff, {
+    emissive: 0xfef08a,
+    emissiveIntensity: 1.0,
+  });
+
+  // Sculpted Dragon Head (+Z forward)
+  const headGroup = new THREE.Group();
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.62), jadeMat);
+  addInkOutline(snout, 1.06);
+  headGroup.add(snout);
+
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.5), bellyMat);
+  jaw.position.set(0, -0.18, 0.04);
+  addInkOutline(jaw, 1.06);
+  headGroup.add(jaw);
+
+  [-0.14, 0.14].forEach((hx) => {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.38, 6), goldMat);
+    horn.position.set(hx, 0.28, -0.15);
+    horn.rotation.x = -0.48;
+    horn.rotation.z = hx > 0 ? -0.2 : 0.2;
+    addInkOutline(horn, 1.08);
+    headGroup.add(horn);
+
+    const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.008, 0.42, 5), goldMat);
+    whisker.position.set(hx * 1.9, -0.02, 0.2);
+    whisker.rotation.z = hx > 0 ? -1.15 : 1.15;
+    whisker.rotation.y = hx > 0 ? -0.4 : 0.4;
+    headGroup.add(whisker);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), eyeMat);
+    eye.position.set(hx * 1.32, 0.09, 0.22);
+    headGroup.add(eye);
+  });
+
+  group.add(headGroup);
+  group.userData.head = headGroup;
+
+  // Articulated serpentine emerald segments trailing behind (-Z)
+  const bodySegments: THREE.Mesh[] = [];
+  const segCount = 11;
+  for (let i = 0; i < segCount; i++) {
+    const r = Math.max(0.11, 0.28 - i * 0.016);
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), jadeMat);
+    seg.position.set(0, 0, -(i + 1) * 0.34);
+    addInkOutline(seg, 1.07);
+
+    const ridge = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 4), goldMat);
+    ridge.position.set(0, r + 0.05, 0);
+    seg.add(ridge);
+
+    group.add(seg);
+    bodySegments.push(seg);
+  }
+  group.userData.bodySegments = bodySegments;
+
   return group;
 }
 
 export interface BoardLifeProps {
   root: THREE.Group;
-  sampan: THREE.Group;
-  canalCurve: THREE.CurvePath<THREE.Vector3>;
   sakuraPetals: THREE.InstancedMesh;
   petalSeeds: Array<{
     x: number;
@@ -1687,80 +1727,19 @@ export interface BoardLifeProps {
   }>;
   streetLanternMat: THREE.MeshToonMaterial;
   streetLanternHalos: THREE.MeshBasicMaterial[];
-  sampanLanternMat: THREE.MeshToonMaterial;
+  lanternPositions: Array<[number, number, number]>;
 }
 
 /**
- * Builds living Peking animations & twilight accents:
- * - Gliding canal Sampan boat with glowing lantern
+ * Builds living Peking twilight accents:
  * - Ornate crimson street lantern posts lining the plazas
- * - Instanced fluttering Sakura blossom petals
+ * - Instanced fluttering monochrome sakura blossom petals
  */
 export function buildBoardLifeProps(): BoardLifeProps {
   const root = new THREE.Group();
   root.name = 'board_life_props';
 
-  // 1. Curved Canal Path matching the painted canal in createBoardSurfaceTexture
-  const canalCurve = new THREE.CurvePath<THREE.Vector3>();
-  canalCurve.add(
-    new THREE.CubicBezierCurve3(
-      new THREE.Vector3(-19.7, 0.08, 5.04),
-      new THREE.Vector3(-11.76, 0.08, 12.6),
-      new THREE.Vector3(-2.1, 0.08, 15.54),
-      new THREE.Vector3(5.04, 0.08, 14.7),
-    ),
-  );
-  canalCurve.add(
-    new THREE.CubicBezierCurve3(
-      new THREE.Vector3(5.04, 0.08, 14.7),
-      new THREE.Vector3(12.6, 0.08, 13.86),
-      new THREE.Vector3(17.64, 0.08, 7.98),
-      new THREE.Vector3(19.74, 0.08, 2.52),
-    ),
-  );
-
-  // 2. Wooden Sampan Riverboat
-  const sampan = new THREE.Group();
-  const hullMat = createToonMaterial(0x78350f);
-  const bambooMat = createToonMaterial(0xfef3c7);
-  const sampanLanternMat = createToonMaterial(0xfde047, {
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.9,
-  });
-
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 1.35), hullMat);
-  hull.position.y = 0.08;
-  hull.castShadow = true;
-  addInkOutline(hull, 1.06);
-  sampan.add(hull);
-
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 4), hullMat);
-  bow.rotation.x = Math.PI / 2;
-  bow.rotation.z = Math.PI / 4;
-  bow.position.set(0, 0.11, 0.82);
-  addInkOutline(bow, 1.07);
-  sampan.add(bow);
-
-  const canopy = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.24, 0.24, 0.62, 10, 1, false, 0, Math.PI),
-    bambooMat,
-  );
-  canopy.rotation.z = Math.PI / 2;
-  canopy.rotation.y = Math.PI / 2;
-  canopy.position.set(0, 0.2, -0.06);
-  addInkOutline(canopy, 1.05);
-  sampan.add(canopy);
-
-  const boatLamp = new THREE.Mesh(
-    new THREE.SphereGeometry(0.085, 8, 8),
-    sampanLanternMat,
-  );
-  boatLamp.position.set(0, 0.46, 0.32);
-  sampan.add(boatLamp);
-
-  root.add(sampan);
-
-  // 3. Ornate Street Lantern Posts cleanly clear of avenues
+  // Ornate Street Lantern Posts cleanly clear of avenues
   const streetLanternMat = createToonMaterial(0xef4444, {
     emissive: 0xdc2626,
     emissiveIntensity: 0.95,
@@ -1804,7 +1783,7 @@ export function buildBoardLifeProps(): BoardLifeProps {
       opacity: 0.25,
       depthWrite: false,
     });
-    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.29, 10, 10), haloMat);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), haloMat);
     halo.position.set(0, 1.16, 0.26);
     post.add(halo);
     streetLanternHalos.push(haloMat);
@@ -1814,11 +1793,11 @@ export function buildBoardLifeProps(): BoardLifeProps {
     root.add(post);
   });
 
-  // 4. Instanced Fluttering Sakura Blossom Petals (zero per-frame allocations)
+  // Instanced Fluttering Sakura Blossom Petals (uniform monochrome sakura pink)
   const petalCount = 85;
   const petalGeo = new THREE.PlaneGeometry(0.18, 0.13);
   const petalMat = new THREE.MeshBasicMaterial({
-    color: 0xfbcfe8,
+    color: 0xf9a8d4,
     side: THREE.DoubleSide,
     transparent: true,
     opacity: 0.88,
@@ -1845,13 +1824,12 @@ export function buildBoardLifeProps(): BoardLifeProps {
 
   return {
     root,
-    sampan,
-    canalCurve,
     sakuraPetals,
     petalSeeds,
     streetLanternMat,
     streetLanternHalos,
-    sampanLanternMat,
+    lanternPositions,
   };
 }
+
 

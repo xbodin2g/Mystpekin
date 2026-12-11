@@ -71,7 +71,7 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 z-40 w-full max-w-3xl bg-[#291410] border-l-2 border-amber-400/55 shadow-2xl flex flex-col text-[#FFF3D6]">
+    <div className="fixed inset-y-0 right-0 z-50 w-full max-w-3xl bg-[#291410] border-l-2 border-amber-400/55 shadow-2xl flex flex-col text-[#FFF3D6]">
       {/* Header */}
       <div className="px-5 py-4 bg-[#1E0E0B] border-b border-amber-500/25 flex items-center justify-between gap-3">
         <div>

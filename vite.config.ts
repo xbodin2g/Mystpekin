@@ -6,8 +6,22 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const ghRepo = process.env.GITHUB_REPOSITORY?.split('/')[1];
+  const explicitBase = process.env.VITE_BASE_PATH?.trim();
+  const pagesRepoBase = explicitBase
+    ? explicitBase.endsWith('/')
+      ? explicitBase
+      : `${explicitBase}/`
+    : process.env.GITHUB_ACTIONS === 'true' && ghRepo
+      ? `/${ghRepo}/`
+      : null;
+
+  const basePath = pagesRepoBase ?? './';
+  const pwaScope = pagesRepoBase ?? '/';
+  const iconPrefix = pagesRepoBase ?? './';
+
   return {
-    base: './',
+    base: basePath,
     plugins: [
       react(),
       tailwindcss(),
@@ -25,32 +39,32 @@ export default defineConfig(() => {
           type: 'module',
         },
         manifest: {
-          id: './',
+          id: pwaScope,
           name: 'Les Mystères de Pékin — Édition 3D',
           short_name: 'Pékin 3D',
           description:
-            "Menez l'enquête dans un Pékin crépusculaire en 3D illustrée : interrogez les 8 témoins, décodez leurs indices, déjouez les Dragons chinois et démasquez le coupable.",
+            "Menez l'enquête dans un Pékin chaleureux en 3D illustrée : interrogez les 8 témoins, décodez leurs indices, déjouez les Dragons chinois et démasquez le coupable.",
           theme_color: '#22110E',
           background_color: '#22110E',
           display: 'standalone',
           orientation: 'any',
-          start_url: './',
-          scope: './',
+          start_url: pwaScope,
+          scope: pwaScope,
           icons: [
             {
-              src: './pwa-192x192.png',
+              src: `${iconPrefix}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: './pwa-512x512.png',
+              src: `${iconPrefix}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: './pwa-maskable-512x512.png',
+              src: `${iconPrefix}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -61,7 +75,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
           globIgnores: ['assets/aistudio/**', 'src/assets/**'],
-          navigateFallback: 'index.html',
+          navigateFallback: pagesRepoBase ? `${pagesRepoBase}index.html` : 'index.html',
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {

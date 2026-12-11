@@ -5,7 +5,7 @@ let sharedInkMaterial: THREE.MeshBasicMaterial | null = null;
 
 export function getToonGradientMap(): THREE.DataTexture {
   if (sharedGradientMap) return sharedGradientMap;
-  // Crisp 4-band cel-shading ramp
+  // Crisp 4-band cartoon ramp
   const colors = new Uint8Array([88, 155, 220, 255]);
   const tex = new THREE.DataTexture(colors, 4, 1, THREE.RedFormat);
   tex.minFilter = THREE.NearestFilter;
