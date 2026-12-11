@@ -1646,11 +1646,11 @@ export function buildGuideDragonMesh(): THREE.Group {
   const jadeMat = createToonMaterial(0xffffff, {
     map: scaleTex,
     emissive: 0x059669,
-    emissiveIntensity: 0.42,
+    emissiveIntensity: 0.45,
   });
   const goldMat = createToonMaterial(0xfacc15, {
     emissive: 0xf59e0b,
-    emissiveIntensity: 0.25,
+    emissiveIntensity: 0.3,
   });
   const bellyMat = createToonMaterial(0xfef08a);
   const eyeMat = createToonMaterial(0xffffff, {
@@ -1660,52 +1660,79 @@ export function buildGuideDragonMesh(): THREE.Group {
 
   // Sculpted Dragon Head (+Z forward)
   const headGroup = new THREE.Group();
-  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.62), jadeMat);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.66), jadeMat);
   addInkOutline(snout, 1.06);
   headGroup.add(snout);
 
-  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.5), bellyMat);
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.52), bellyMat);
   jaw.position.set(0, -0.18, 0.04);
   addInkOutline(jaw, 1.06);
   headGroup.add(jaw);
 
+  const crest = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 5), goldMat);
+  crest.position.set(0, 0.24, -0.22);
+  crest.rotation.x = -0.65;
+  addInkOutline(crest, 1.07);
+  headGroup.add(crest);
+
   [-0.14, 0.14].forEach((hx) => {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.38, 6), goldMat);
-    horn.position.set(hx, 0.28, -0.15);
-    horn.rotation.x = -0.48;
-    horn.rotation.z = hx > 0 ? -0.2 : 0.2;
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.44, 6), goldMat);
+    horn.position.set(hx, 0.28, -0.16);
+    horn.rotation.x = -0.55;
+    horn.rotation.z = hx > 0 ? -0.22 : 0.22;
     addInkOutline(horn, 1.08);
     headGroup.add(horn);
 
-    const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.008, 0.42, 5), goldMat);
-    whisker.position.set(hx * 1.9, -0.02, 0.2);
-    whisker.rotation.z = hx > 0 ? -1.15 : 1.15;
-    whisker.rotation.y = hx > 0 ? -0.4 : 0.4;
+    const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.006, 0.54, 5), goldMat);
+    whisker.position.set(hx * 2.0, -0.02, 0.18);
+    whisker.rotation.z = hx > 0 ? -1.18 : 1.18;
+    whisker.rotation.y = hx > 0 ? -0.45 : 0.45;
     headGroup.add(whisker);
 
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), eyeMat);
-    eye.position.set(hx * 1.32, 0.09, 0.22);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 8), eyeMat);
+    eye.position.set(hx * 1.32, 0.09, 0.23);
     headGroup.add(eye);
   });
 
   group.add(headGroup);
   group.userData.head = headGroup;
 
-  // Articulated serpentine emerald segments trailing behind (-Z)
-  const bodySegments: THREE.Mesh[] = [];
-  const segCount = 11;
+  // Articulated serpentine emerald segments (positioned along the curve in world space)
+  const bodySegments: THREE.Group[] = [];
+  const segCount = 14;
   for (let i = 0; i < segCount; i++) {
-    const r = Math.max(0.11, 0.28 - i * 0.016);
-    const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), jadeMat);
-    seg.position.set(0, 0, -(i + 1) * 0.34);
-    addInkOutline(seg, 1.07);
+    const segGroup = new THREE.Group();
+    const t = i / (segCount - 1);
+    const r = THREE.MathUtils.lerp(0.29, 0.08, t);
 
-    const ridge = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 4), goldMat);
-    ridge.position.set(0, r + 0.05, 0);
-    seg.add(ridge);
+    const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), jadeMat);
+    bodyMesh.scale.set(0.95, 0.92, 1.25);
+    addInkOutline(bodyMesh, 1.07);
+    segGroup.add(bodyMesh);
 
-    group.add(seg);
-    bodySegments.push(seg);
+    const ridge = new THREE.Mesh(
+      new THREE.ConeGeometry(Math.max(0.03, r * 0.28), Math.max(0.11, r * 0.8), 4),
+      goldMat,
+    );
+    ridge.position.set(0, r + 0.04, 0);
+    ridge.rotation.x = -0.25;
+    segGroup.add(ridge);
+
+    // Stylized air-serpent cloud fins on front & rear shoulders
+    if (i === 2 || i === 8) {
+      [-1, 1].forEach((side) => {
+        const fin = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 4), goldMat);
+        fin.position.set(side * (r + 0.06), 0.02, -0.04);
+        fin.rotation.z = side * -1.15;
+        fin.rotation.x = -0.35;
+        addInkOutline(fin, 1.07);
+        segGroup.add(fin);
+      });
+    }
+
+    segGroup.position.set(0, 0, -(i + 1) * 0.34);
+    group.add(segGroup);
+    bodySegments.push(segGroup);
   }
   group.userData.bodySegments = bodySegments;
 

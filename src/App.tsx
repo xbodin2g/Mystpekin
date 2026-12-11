@@ -127,6 +127,11 @@ export default function App() {
   const [guideTrigger, setGuideTrigger] = useState(0);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [requestedNotebookTab, setRequestedNotebookTab] = useState<'grid' | 'notes' | 'story'>('grid');
+  const [notebookTabSeq, setNotebookTabSeq] = useState(0);
+  const [pendingDecodedWitnessId, setPendingDecodedWitnessId] = useState<LocationId | null>(null);
+  const [diceSpinning, setDiceSpinning] = useState(false);
+  const lastDiceSpinKeyRef = useRef<string>('');
   const [rulesOpen, setRulesOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [confirmDragonAccuseNode, setConfirmDragonAccuseNode] = useState<string | null>(null);
@@ -561,6 +566,32 @@ export default function App() {
     }
   };
 
+  // Reset pending decoded witness preview whenever leaving WITNESS_DECRYPT or switching witness
+  useEffect(() => {
+    if (!gameState || gameState.phase !== 'WITNESS_DECRYPT') {
+      setPendingDecodedWitnessId(null);
+    }
+  }, [gameState?.phase, gameState?.activeWitnessId]);
+
+  // Synchronize 850ms 3D wooden die spin window so dock & halos reveal together when die lands
+  useEffect(() => {
+    if (!gameState) {
+      lastDiceSpinKeyRef.current = '';
+      setDiceSpinning(false);
+      return;
+    }
+    const key = `${gameState.turnNumber}:${gameState.currentPlayerIndex}:${gameState.diceValue ?? 'null'}`;
+    if (key !== lastDiceSpinKeyRef.current) {
+      lastDiceSpinKeyRef.current = key;
+      if (gameState.diceValue !== null && gameState.phase === 'CHOOSING_PATH') {
+        setDiceSpinning(true);
+        const timer = window.setTimeout(() => setDiceSpinning(false), 850);
+        return () => window.clearTimeout(timer);
+      }
+      setDiceSpinning(false);
+    }
+  }, [gameState?.turnNumber, gameState?.currentPlayerIndex, gameState?.diceValue, gameState?.phase]);
+
   const localNotebookPlayer = useMemo(() => {
     if (!gameState) return null;
     if (gameState.playMode === 'online') {
@@ -574,6 +605,49 @@ export default function App() {
     }
     return getActivePlayer(gameState);
   }, [gameState]);
+
+  // Show the current witness's decoded statement inside Carnet ONLY if the enigma is already solved
+  const effectiveNotebookPlayer = useMemo(() => {
+    if (!localNotebookPlayer || !gameState) return localNotebookPlayer;
+    if (
+      gameState.phase !== 'WITNESS_DECRYPT' ||
+      !gameState.activeWitnessId ||
+      pendingDecodedWitnessId !== gameState.activeWitnessId
+    ) {
+      return localNotebookPlayer;
+    }
+    const wId = gameState.activeWitnessId;
+    const clue = gameState.mystery.clues[wId];
+    const wInfo = WITNESSES[wId];
+    if (!clue || !wInfo) return localNotebookPlayer;
+
+    const alreadyHas = localNotebookPlayer.clues.some((c) => c.witnessId === wId);
+    const previewClue = {
+      witnessId: wId,
+      witnessName: wInfo.witnessName,
+      locationName: wInfo.locationName,
+      kind: clue.kind,
+      rawStatement: clue.rawStatement,
+      decodedByMode: gameState.decryptionMode,
+      trait: clue.kind === 'citizen' ? clue.trait : undefined,
+      traitValue: clue.kind === 'citizen' ? clue.traitValue : undefined,
+      sawCulprit: clue.kind === 'citizen' ? clue.sawCulprit : undefined,
+      liarIds: clue.kind === 'sage' ? clue.liarIds : undefined,
+      hidingDragon: clue.kind === 'spy' ? clue.hidingDragon : undefined,
+      turnNumber: gameState.turnNumber,
+    };
+
+    return {
+      ...localNotebookPlayer,
+      clues: alreadyHas
+        ? localNotebookPlayer.clues
+        : [...localNotebookPlayer.clues, previewClue],
+      knownLiars:
+        clue.kind === 'sage' ? [...clue.liarIds] : localNotebookPlayer.knownLiars,
+      knownDragon:
+        clue.kind === 'spy' ? clue.hidingDragon : localNotebookPlayer.knownDragon,
+    };
+  }, [localNotebookPlayer, gameState, pendingDecodedWitnessId]);
 
   const reachableTargets = useMemo(() => {
     if (!gameState || gameState.phase !== 'CHOOSING_PATH' || !activePlayer) {
@@ -680,6 +754,8 @@ export default function App() {
 
   const handleGuideToWitness = (locId: LocationId) => {
     soundEngine.playStepTick();
+    setMemoBubbleOpen(false);
+    setCameraBubbleOpen(false);
     setGuideTargetLocationId(locId);
     setGuideTrigger((t) => t + 1);
   };
@@ -709,280 +785,321 @@ export default function App() {
         onSelectDragonToMove={dispatchSelectDragonToMove}
       />
 
-      {/* TOP COMPACT BAR */}
-      <header className="fixed top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-20 flex flex-wrap items-center justify-between gap-2.5 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-3 px-3.5 py-2 rounded-xl bg-[#2D1611]/95 border-2 border-amber-400/45 shadow-xl">
-          <button
-            type="button"
-            onClick={handleReturnToMenu}
-            className="p-1.5 rounded-lg text-amber-200/85 hover:text-white hover:bg-amber-500/20 transition-colors cursor-pointer"
-            title="Retour au menu"
-          >
-            <Home className="w-4 h-4" />
-          </button>
-          <div className="h-5 w-px bg-amber-300/25" />
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
-              <span>Énigme N°{gameState.mystery.number}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-nums">Tour {gameState.turnNumber}</span>
-              {gameState.roomCode && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-nums">Salon {gameState.roomCode}</span>
-                </>
-              )}
-            </div>
-            <div className="font-display text-xs sm:text-sm font-bold text-[#FFF3D6] truncate max-w-[190px] sm:max-w-sm">
-              {gameState.mystery.title}
-            </div>
-          </div>
-        </div>
-
-        {/* Turn Players Strip & Utility Icons */}
-        <div className="pointer-events-auto flex items-center gap-2 px-3 py-2 rounded-xl bg-[#2D1611]/95 border-2 border-amber-400/35 shadow-xl">
-          <div className="hidden md:flex items-center gap-2 pr-2 border-r border-amber-300/20">
-            {gameState.players.map((p, idx) => {
-              const isTurn = idx === gameState.currentPlayerIndex;
-              return (
-                <div
-                  key={p.id}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition-colors ${
-                    p.status === 'eliminated'
-                      ? 'opacity-40 line-through'
-                      : isTurn
-                        ? 'bg-amber-500/25 border border-amber-300/70 text-[#FFF3D6] font-bold'
-                        : 'text-amber-100/80'
-                  }`}
-                >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: p.colorHex }}
-                  />
-                  <span className="truncate max-w-[95px]">{p.name}</span>
-                </div>
-              );
-            })}
-          </div>
-
-          <PWAInstallButton compact />
-
-          <button
-            type="button"
-            onClick={cycleLightingMode}
-            className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
-            title={`Éclairage (${lightingLabels[lightingMode]}) — cliquer pour changer`}
-          >
-            {lightingMode === 'auto' ? (
-              <SunMoon className="w-4 h-4 text-amber-300" />
-            ) : lightingMode === 'twilight' ? (
-              <Moon className="w-4 h-4 text-amber-300" />
-            ) : (
-              <Sun className="w-4 h-4 text-yellow-300" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setRulesOpen(true)}
-            className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
-            title="Règles rapides"
-          >
-            <HelpCircle className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={toggleMute}
-            className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
-            title={muted ? 'Activer le son' : 'Couper le son'}
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-        </div>
-      </header>
-      <OfflineIndicator />
-
-      {/* COLLAPSIBLE FLOATING SIDE BUBBLES: CAMERA + LIEUX & TÉMOINS GUIDE */}
-      <aside className="fixed top-20 right-3 sm:right-4 z-20 flex flex-col items-end gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setMemoBubbleOpen((o) => !o);
-              setCameraBubbleOpen(false);
-            }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#102E27]/95 hover:bg-[#144036] border-2 border-emerald-400/55 text-xs font-bold text-[#ECFDF5] shadow-xl transition-colors cursor-pointer"
-            title="Mémo des 8 lieux & guidage par le Dragon Vert"
-          >
-            <Navigation className="w-4 h-4 text-emerald-300" />
-            <span>Lieux & Témoins</span>
-            {memoBubbleOpen ? (
-              <ChevronUp className="w-3.5 h-3.5 text-emerald-300" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5 text-emerald-300" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCameraBubbleOpen((o) => !o);
-              setMemoBubbleOpen(false);
-            }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#2D1611]/95 hover:bg-[#3B1D16] border-2 border-amber-400/50 text-xs font-bold text-[#FFF3D6] shadow-xl transition-colors cursor-pointer"
-            title="Paramètres de vue 3D"
-          >
-            <Camera className="w-4 h-4 text-amber-300" />
-            <span>Vue · {cameraLabels[cameraPreset]}</span>
-            {cameraBubbleOpen ? (
-              <ChevronUp className="w-3.5 h-3.5 text-amber-300" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5 text-amber-300" />
-            )}
-          </button>
-        </div>
-
-        {memoBubbleOpen && (
-          <div className="pointer-events-auto w-72 max-h-[65dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-emerald-400/55 bg-[#201310]/96 p-3.5 shadow-2xl space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                Lieux & Témoins (Guidage Dragon)
+      {/* UNIFIED ERGONOMIC TOP HUD (Zero overlap in portrait & landscape) */}
+      <div className="fixed top-2.5 sm:top-3 left-2.5 right-2.5 sm:left-4 sm:right-4 z-20 flex flex-col gap-2 pointer-events-none">
+        <header className="flex items-center justify-between gap-2">
+          {/* Left: Home + Mystery Title */}
+          <div className="pointer-events-auto flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#2D1611]/95 border-2 border-amber-400/45 shadow-xl min-w-0">
+            <button
+              type="button"
+              onClick={handleReturnToMenu}
+              className="p-1.5 rounded-lg text-amber-200/85 hover:text-white hover:bg-amber-500/20 transition-colors cursor-pointer shrink-0"
+              title="Retour au menu"
+            >
+              <Home className="w-4 h-4" />
+            </button>
+            <div className="h-5 w-px bg-amber-300/25 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[10px] sm:text-[11px] font-bold text-amber-300 flex items-center gap-1.5 whitespace-nowrap">
+                <span>Énigme N°{gameState.mystery.number}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-nums">Tour {gameState.turnNumber}</span>
+                {gameState.roomCode && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-nums">Salon {gameState.roomCode}</span>
+                  </>
+                )}
+              </div>
+              <div className="font-display text-xs sm:text-sm font-bold text-[#FFF3D6] truncate max-w-[140px] sm:max-w-xs md:max-w-sm">
+                {gameState.mystery.title}
               </div>
             </div>
-            <p className="text-[11px] text-amber-100/80 leading-snug">
-              Touchez un lieu : la caméra passe en Zénith et le Dragon Émeraude survole le chemin depuis votre pousse-pousse.
-            </p>
-            <div className="space-y-1.5">
-              {ALL_MEMO_LOCATIONS.map((locId) => {
-                const info = WITNESSES[locId];
-                const visited = Boolean(
-                  localNotebookPlayer?.clues.some((c) => c.witnessId === locId),
-                );
-                const roleTag =
-                  info.kind === 'sage'
-                    ? 'Sage (Vérité)'
-                    : info.kind === 'spy'
-                      ? 'Espion (Dragon)'
-                      : 'Citoyen';
+          </div>
+
+          {/* Right: Players Strip (Desktop) + Compact Utility Controls */}
+          <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#2D1611]/95 border-2 border-amber-400/35 shadow-xl shrink-0">
+            <div className="hidden lg:flex items-center gap-2 pr-2 border-r border-amber-300/20">
+              {gameState.players.map((p, idx) => {
+                const isTurn = idx === gameState.currentPlayerIndex;
                 return (
-                  <button
-                    key={locId}
-                    type="button"
-                    onClick={() => handleGuideToWitness(locId)}
-                    className={`w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                      guideTargetLocationId === locId
-                        ? 'bg-emerald-900/50 border-emerald-300 text-white'
-                        : 'bg-[#170B08]/90 hover:bg-[#311A13] border-amber-500/25 text-amber-100'
+                  <div
+                    key={p.id}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition-colors ${
+                      p.status === 'eliminated'
+                        ? 'opacity-40 line-through'
+                        : isTurn
+                          ? 'bg-amber-500/25 border border-amber-300/70 text-[#FFF3D6] font-bold'
+                          : 'text-amber-100/80'
                     }`}
                   >
                     <span
-                      className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/60 shadow"
-                      style={{ backgroundColor: info.roofColor }}
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: p.colorHex }}
                     />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-display font-bold text-xs text-[#FFF3D6] truncate">
-                          {info.locationName}
-                        </span>
-                        {visited && (
-                          <span className="text-[10px] font-bold text-emerald-300 shrink-0">
-                            ✓ Vu
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-amber-200/80 truncate">
-                        {info.witnessName} · {roleTag}
-                      </div>
-                    </div>
-                  </button>
+                    <span className="truncate max-w-[95px]">{p.name}</span>
+                  </div>
                 );
               })}
             </div>
-          </div>
-        )}
 
-        {cameraBubbleOpen && (
-          <div className="pointer-events-auto w-56 rounded-2xl bd-panel border-amber-400/55 bg-[#2D1611]/96 p-3.5 shadow-2xl space-y-3">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-              Mode de Caméra
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(['orbit', 'zenith', 'follow', 'overview'] as CameraPreset[]).map(
-                (preset) => {
-                  const active = cameraPreset === preset;
-                  return (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => {
-                        setCameraPreset(preset);
-                        setCameraTrigger((t) => t + 1);
-                      }}
-                      className={`py-2 px-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-amber-400 text-[#291410] border-amber-200 shadow'
-                          : 'bg-[#1D0C08]/80 text-amber-100/85 border-amber-500/25 hover:border-amber-400/60'
-                      }`}
-                    >
-                      {cameraLabels[preset]}
-                    </button>
-                  );
-                },
+            <PWAInstallButton compact />
+
+            <button
+              type="button"
+              onClick={cycleLightingMode}
+              className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
+              title={`Éclairage (${lightingLabels[lightingMode]}) — cliquer pour changer`}
+            >
+              {lightingMode === 'auto' ? (
+                <SunMoon className="w-4 h-4 text-amber-300" />
+              ) : lightingMode === 'twilight' ? (
+                <Moon className="w-4 h-4 text-amber-300" />
+              ) : (
+                <Sun className="w-4 h-4 text-yellow-300" />
               )}
-            </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRulesOpen(true)}
+              className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
+              title="Règles rapides"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleMute}
+              className="p-1.5 rounded-lg text-amber-200/85 hover:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
+              title={muted ? 'Activer le son' : 'Couper le son'}
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          </div>
+        </header>
 
-            <div className="pt-2 border-t border-amber-500/20 space-y-2">
+        {/* Secondary Aligned HUD Row: Active Player Chip (Mobile) + Lieux & Témoins + Vue Caméra */}
+        <div className="flex flex-col items-end gap-2">
+          <div className="w-full flex items-center justify-between lg:justify-end gap-2">
+            {activePlayer && (
+              <div className="pointer-events-auto lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#2D1611]/92 border border-amber-400/40 text-[11px] font-bold text-[#FFF3D6] shadow-lg max-w-[44vw]">
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/50"
+                  style={{ backgroundColor: activePlayer.colorHex }}
+                />
+                <span className="truncate">{activePlayer.name}</span>
+              </div>
+            )}
+
+            <div className="pointer-events-auto flex items-center justify-end gap-1.5 sm:gap-2 ml-auto">
               <button
                 type="button"
-                onClick={cycleLightingMode}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                  lightingMode === 'auto'
-                    ? 'bg-amber-700/35 border-amber-400/65 text-amber-100'
-                    : lightingMode === 'twilight'
-                      ? 'bg-indigo-950/60 border-amber-400/60 text-amber-200'
-                      : 'bg-sky-800/45 border-sky-300/60 text-sky-100'
+                onClick={() => {
+                  setMemoBubbleOpen((o) => !o);
+                  setCameraBubbleOpen(false);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-full border-2 text-[11px] sm:text-xs font-bold shadow-xl transition-colors cursor-pointer whitespace-nowrap ${
+                  memoBubbleOpen
+                    ? 'bg-emerald-700 border-emerald-300 text-white'
+                    : 'bg-[#102E27]/95 hover:bg-[#144036] border-emerald-400/55 text-[#ECFDF5]'
                 }`}
+                title="Mémo des 8 lieux & guidage par le Dragon Vert"
               >
-                <span className="inline-flex items-center gap-1.5">
-                  {lightingMode === 'auto' ? (
-                    <SunMoon className="w-3.5 h-3.5 text-amber-300" />
-                  ) : lightingMode === 'twilight' ? (
-                    <Moon className="w-3.5 h-3.5 text-amber-300" />
-                  ) : (
-                    <Sun className="w-3.5 h-3.5 text-yellow-300" />
-                  )}
-                  <span>Lumière</span>
-                </span>
-                <span className="text-[10px]">{lightingLabels[lightingMode]}</span>
+                <Navigation className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Lieux & Témoins</span>
+                {memoBubbleOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-emerald-200" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-emerald-300" />
+                )}
               </button>
 
               <button
                 type="button"
                 onClick={() => {
-                  setAutoFollowCamera((a) => !a);
-                  setCameraTrigger((t) => t + 1);
+                  setCameraBubbleOpen((o) => !o);
+                  setMemoBubbleOpen(false);
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                  autoFollowCamera
-                    ? 'bg-emerald-700/35 border-emerald-400/70 text-emerald-200'
-                    : 'bg-[#1D0C08]/80 border-amber-500/25 text-amber-100/70'
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-full border-2 text-[11px] sm:text-xs font-bold shadow-xl transition-colors cursor-pointer whitespace-nowrap ${
+                  cameraBubbleOpen
+                    ? 'bg-amber-500 border-amber-200 text-[#291410]'
+                    : 'bg-[#2D1611]/95 hover:bg-[#3B1D16] border-amber-400/50 text-[#FFF3D6]'
                 }`}
+                title="Paramètres de vue 3D"
               >
-                <span>Recentrage auto</span>
-                <span>{autoFollowCamera ? 'ACTIF' : 'MANUEL'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCameraTrigger((t) => t + 1)}
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/40 text-white text-xs font-bold cursor-pointer shadow"
-              >
-                <Crosshair className="w-3.5 h-3.5" />
-                <span>Recentrer maintenant</span>
+                <Camera className={`w-3.5 h-3.5 ${cameraBubbleOpen ? 'text-[#291410]' : 'text-amber-300'}`} />
+                <span>Vue · {cameraLabels[cameraPreset]}</span>
+                {cameraBubbleOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-amber-300" />
+                )}
               </button>
             </div>
           </div>
-        )}
-      </aside>
+
+          {memoBubbleOpen && (
+            <div className="pointer-events-auto w-[min(20rem,calc(100vw-1.25rem))] max-h-[56dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-emerald-400/55 bg-[#201310]/96 p-3.5 shadow-2xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                  Lieux & Témoins (Dragon Guide)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMemoBubbleOpen(false)}
+                  className="p-1 rounded-lg text-emerald-200/75 hover:text-white cursor-pointer"
+                  aria-label="Fermer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-[11px] text-amber-100/80 leading-snug">
+                Touchez un lieu : le menu se ferme et la caméra suit le Dragon Émeraude le long des rues jusqu’au témoin avant de revenir sur vous.
+              </p>
+              <div className="space-y-1.5">
+                {ALL_MEMO_LOCATIONS.map((locId) => {
+                  const info = WITNESSES[locId];
+                  const visited = Boolean(
+                    localNotebookPlayer?.clues.some((c) => c.witnessId === locId),
+                  );
+                  const roleTag =
+                    info.kind === 'sage'
+                      ? 'Sage (Vérité)'
+                      : info.kind === 'spy'
+                        ? 'Espion (Dragon)'
+                        : 'Citoyen';
+                  return (
+                    <button
+                      key={locId}
+                      type="button"
+                      onClick={() => handleGuideToWitness(locId)}
+                      className={`w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                        guideTargetLocationId === locId
+                          ? 'bg-emerald-900/50 border-emerald-300 text-white'
+                          : 'bg-[#170B08]/90 hover:bg-[#311A13] border-amber-500/25 text-amber-100'
+                      }`}
+                    >
+                      <span
+                        className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/60 shadow"
+                        style={{ backgroundColor: info.roofColor }}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-display font-bold text-xs text-[#FFF3D6] truncate">
+                            {info.locationName}
+                          </span>
+                          {visited && (
+                            <span className="text-[10px] font-bold text-emerald-300 shrink-0">
+                              ✓ Vu
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-amber-200/80 truncate">
+                          {info.witnessName} · {roleTag}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {cameraBubbleOpen && (
+            <div className="pointer-events-auto w-[min(15.5rem,calc(100vw-1.25rem))] rounded-2xl bd-panel border-amber-400/55 bg-[#2D1611]/96 p-3.5 shadow-2xl space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                  Mode de Caméra
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCameraBubbleOpen(false)}
+                  className="p-1 rounded-lg text-amber-200/75 hover:text-white cursor-pointer"
+                  aria-label="Fermer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['orbit', 'zenith', 'follow', 'overview'] as CameraPreset[]).map(
+                  (preset) => {
+                    const active = cameraPreset === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          setCameraPreset(preset);
+                          setCameraTrigger((t) => t + 1);
+                        }}
+                        className={`py-2 px-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-amber-400 text-[#291410] border-amber-200 shadow'
+                            : 'bg-[#1D0C08]/80 text-amber-100/85 border-amber-500/25 hover:border-amber-400/60'
+                        }`}
+                      >
+                        {cameraLabels[preset]}
+                      </button>
+                    );
+                  },
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-amber-500/20 space-y-2">
+                <button
+                  type="button"
+                  onClick={cycleLightingMode}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                    lightingMode === 'auto'
+                      ? 'bg-amber-700/35 border-amber-400/65 text-amber-100'
+                      : lightingMode === 'twilight'
+                        ? 'bg-indigo-950/60 border-amber-400/60 text-amber-200'
+                        : 'bg-sky-800/45 border-sky-300/60 text-sky-100'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    {lightingMode === 'auto' ? (
+                      <SunMoon className="w-3.5 h-3.5 text-amber-300" />
+                    ) : lightingMode === 'twilight' ? (
+                      <Moon className="w-3.5 h-3.5 text-amber-300" />
+                    ) : (
+                      <Sun className="w-3.5 h-3.5 text-yellow-300" />
+                    )}
+                    <span>Lumière</span>
+                  </span>
+                  <span className="text-[10px]">{lightingLabels[lightingMode]}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAutoFollowCamera((a) => !a);
+                    setCameraTrigger((t) => t + 1);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                    autoFollowCamera
+                      ? 'bg-emerald-700/35 border-emerald-400/70 text-emerald-200'
+                      : 'bg-[#1D0C08]/80 border-amber-500/25 text-amber-100/70'
+                  }`}
+                >
+                  <span>Recentrage auto</span>
+                  <span>{autoFollowCamera ? 'ACTIF' : 'MANUEL'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCameraTrigger((t) => t + 1)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/40 text-white text-xs font-bold cursor-pointer shadow"
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  <span>Recentrer maintenant</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      <OfflineIndicator />
 
       {/* UNIFIED COLLAPSIBLE BOTTOM CONTROL DOCK */}
       <div className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(920px,95vw)] flex flex-col items-center pointer-events-none">
@@ -1025,7 +1142,9 @@ export default function App() {
                         : gameState.phase === 'ROLL_DICE'
                           ? 'Cliquez sur le dé en bois ou le bouton'
                           : gameState.phase === 'CHOOSING_PATH'
-                            ? 'Touchez une case haloée pour vous y rendre'
+                            ? diceSpinning
+                              ? 'Le dé en bois roule...'
+                              : 'Touchez une case haloée pour vous y rendre'
                             : gameState.phase === 'PICK_RICKSHAW_TARGET'
                               ? 'Touchez une destination verte sur le plateau'
                               : gameState.phase === 'MOVE_DRAGON_TARGET'
@@ -1047,8 +1166,8 @@ export default function App() {
                 </button>
               )}
 
-              {/* Reachable Summary + Direct Tap Shortcuts for Witness Buildings & Dragons */}
-              {canLocalInteract && gameState.phase === 'CHOOSING_PATH' && (
+              {/* Reachable Summary + Direct Tap Shortcuts (after 3D die stops tumbling) */}
+              {canLocalInteract && gameState.phase === 'CHOOSING_PATH' && !diceSpinning && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-mono-nums text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 mr-1">
                     Dé : {gameState.diceValue} · {exactCount} cases
@@ -1275,7 +1394,16 @@ export default function App() {
                 setGameState((s) => (s ? { ...s, decryptionMode: mode } : s));
               }
             }}
-            onOpenNotebook={() => setDrawerOpen(true)}
+            onDecodedChange={(isDecoded) => {
+              setPendingDecodedWitnessId(isDecoded ? gameState.activeWitnessId : null);
+            }}
+            onOpenNotebook={(preferredTab) => {
+              if (preferredTab) {
+                setRequestedNotebookTab(preferredTab);
+                setNotebookTabSeq((q) => q + 1);
+              }
+              setDrawerOpen(true);
+            }}
             onComplete={dispatchCompleteDecrypt}
           />
         )}
@@ -1294,17 +1422,19 @@ export default function App() {
         )}
 
       {/* SECRET NOTEBOOK & SUSPECTS DRAWER */}
-      {localNotebookPlayer && (
+      {effectiveNotebookPlayer && (
         <DeductionDrawer
           isOpen={drawerOpen}
           onClose={() => setDrawerOpen(false)}
-          player={localNotebookPlayer}
+          player={effectiveNotebookPlayer}
           mystery={gameState.mystery}
           logs={gameState.logs}
+          requestedTab={requestedNotebookTab}
+          tabRequestSeq={notebookTabSeq}
           canEditGrid={
-            !localNotebookPlayer.isAI &&
+            !effectiveNotebookPlayer.isAI &&
             (gameState.playMode !== 'online' ||
-              localNotebookPlayer.id === clientIdRef.current)
+              effectiveNotebookPlayer.id === clientIdRef.current)
           }
           onToggleSuspect={(suspectId) => {
             if (gameState.playMode === 'online') {
@@ -1314,7 +1444,7 @@ export default function App() {
                 s
                   ? toggleSuspectEliminatedAction(
                       s,
-                      localNotebookPlayer.id,
+                      effectiveNotebookPlayer.id,
                       suspectId,
                     )
                   : s,

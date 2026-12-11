@@ -52,6 +52,10 @@ const _targetCamPos = new THREE.Vector3();
 const _targetControlsLook = new THREE.Vector3();
 const _guidePos = new THREE.Vector3();
 const _guideLook = new THREE.Vector3();
+const _guideTangent = new THREE.Vector3();
+const _guidePerp = new THREE.Vector3();
+const _guideSegPos = new THREE.Vector3();
+const _guideSegLook = new THREE.Vector3();
 const _petalDummy = new THREE.Object3D();
 const _colTwilightBg = new THREE.Color(0x0b0f1d);
 const _colDayBg = new THREE.Color(0x87bce8);
@@ -507,6 +511,8 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     let pointerDownPos = { x: 0, y: 0 };
     let hoveredTarget: THREE.Object3D | null = null;
     let lastMoveCheck = 0;
+    let dieTumbleTimer = 0;
+    let dieRevealTimer = 0;
 
     const isVisibleChain = (obj: THREE.Object3D): boolean => {
       let curr: THREE.Object3D | null = obj;
@@ -548,7 +554,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         const ud = hoveredTarget.userData;
         if (ud.clickKind === 'die' && st.phase === 'ROLL_DICE') {
           pointerAction = true;
-        } else if (st.phase === 'CHOOSING_PATH') {
+        } else if (st.phase === 'CHOOSING_PATH' && dieTumbleTimer <= 0) {
           const active = getActivePlayer(st);
           const reachable = getReachableDestinations(
             active.nodeId,
@@ -599,7 +605,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         return;
       }
 
-      if (st.phase === 'CHOOSING_PATH') {
+      if (st.phase === 'CHOOSING_PATH' && dieTumbleTimer <= 0) {
         const active = getActivePlayer(st);
         const reachable = getReachableDestinations(
           active.nodeId,
@@ -669,8 +675,6 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     let preDragonPreset: CameraPreset = 'orbit';
     let lastGuideSeq = guideRequestRef.current.seq;
 
-    let dieTumbleTimer = 0;
-    let dieRevealTimer = 0;
     let wasDieVisible = true;
     let twilightFactor = lightingModeRef.current === 'twilight' ? 1 : 0;
 
@@ -679,18 +683,22 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     let trackedPlayerX = initialActiveNode.x;
     let trackedPlayerZ = initialActiveNode.z;
 
-    // Guide Dragon spline flight state
+    // Guide Dragon road-following spline flight state
     let guideFlight: {
       active: boolean;
       elapsed: number;
-      duration: number;
+      emergeDuration: number;
+      flyDuration: number;
+      vanishDuration: number;
       curve: THREE.CatmullRomCurve3 | null;
       pathNodes: string[];
       targetLocId: LocationId | null;
     } = {
       active: false,
       elapsed: 0,
-      duration: 3.6,
+      emergeDuration: 0.48,
+      flyDuration: 3.4,
+      vanishDuration: 0.58,
       curve: null,
       pathNodes: [],
       targetLocId: null,
@@ -759,15 +767,21 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         prevPhase = st.phase;
       }
 
-      // Trigger Emerald Guide Dragon Flight from active player -> selected witness location in Zenith view
+      // Trigger Emerald Guide Dragon Flight along Peking roads from active player -> witness in Orbit tracking view
       if (
         guideRequestRef.current.seq !== lastGuideSeq &&
         guideRequestRef.current.locId
       ) {
         lastGuideSeq = guideRequestRef.current.seq;
         const targetLocId = guideRequestRef.current.locId;
+        // Pass empty blocker map so the flying air-serpent always traces the real Peking street network
         const pathIds =
-          findShortestPath(activePlayer.nodeId, targetLocId, st.dragons, true) ?? [
+          findShortestPath(
+            activePlayer.nodeId,
+            targetLocId,
+            { red: '', green: '', blue: '', gold: '' },
+            true,
+          ) ?? [
             activePlayer.nodeId,
             targetLocId,
           ];
@@ -775,23 +789,32 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         pathIds.forEach((nId, i) => {
           const bn = BOARD_NODES[nId];
           const progress = pathIds.length > 1 ? i / (pathIds.length - 1) : 1;
-          const arcY = 1.2 + Math.sin(progress * Math.PI) * 2.7 + (i === pathIds.length - 1 ? 0.8 : 0);
+          const arcY =
+            i === 0
+              ? 1.15
+              : i === pathIds.length - 1
+                ? 2.25
+                : 1.9 + Math.sin(progress * Math.PI) * 1.45;
           curvePts.push(new THREE.Vector3(bn.x, arcY, bn.z));
         });
         if (curvePts.length === 1) {
-          curvePts.push(curvePts[0].clone().add(new THREE.Vector3(0, 1.5, 0)));
+          curvePts.push(curvePts[0].clone().add(new THREE.Vector3(0.4, 1.5, 0.4)));
         }
         guideFlight = {
           active: true,
           elapsed: 0,
-          duration: Math.max(2.6, Math.min(4.2, pathIds.length * 0.42)),
-          curve: new THREE.CatmullRomCurve3(curvePts),
+          emergeDuration: 0.48,
+          flyDuration: Math.max(2.6, Math.min(4.6, pathIds.length * 0.45)),
+          vanishDuration: 0.58,
+          curve: new THREE.CatmullRomCurve3(curvePts, false, 'catmullrom', 0.45),
           pathNodes: pathIds,
           targetLocId,
         };
+        guideDragon.position.set(0, 0, 0);
+        guideDragon.rotation.set(0, 0, 0);
         guideDragon.visible = true;
-        presetRef.current = { preset: 'zenith', recentering: true };
-        callbacksRef.current.onPresetAutoChange?.('zenith');
+        presetRef.current = { preset: 'orbit', recentering: true };
+        callbacksRef.current.onPresetAutoChange?.('orbit');
       }
 
       // 0. Smooth Day <-> Twilight Ambience Transition (Manual or Automatic Cycle)
@@ -899,7 +922,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
 
       const pulseScale = 1 + Math.sin(elapsed * 4.5) * 0.08;
 
-      if (interactRef.current && st.phase === 'CHOOSING_PATH') {
+      if (interactRef.current && st.phase === 'CHOOSING_PATH' && dieTumbleTimer <= 0) {
         const reachable = getReachableDestinations(
           activePlayer.nodeId,
           activePlayer.previousNodeId,
@@ -961,20 +984,40 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         });
       }
 
-      // Highlight Guided Dragon path & animate serpentine Emerald Guide Dragon
+      // Highlight Guided Dragon path & animate elusive road-following serpentine Emerald Guide Dragon
       if (guideFlight.active && guideFlight.curve) {
         guideFlight.elapsed += delta;
-        const rawT = guideFlight.elapsed / guideFlight.duration;
-        const clampedT = Math.min(1, rawT);
+        const emergeP = THREE.MathUtils.clamp(
+          guideFlight.elapsed / guideFlight.emergeDuration,
+          0,
+          1,
+        );
+        const flyRaw =
+          (guideFlight.elapsed - guideFlight.emergeDuration) /
+          guideFlight.flyDuration;
+        const flyP = THREE.MathUtils.clamp(flyRaw, 0, 1);
+        const uHead =
+          flyP < 0.5
+            ? 2 * flyP * flyP
+            : 1 - Math.pow(-2 * flyP + 2, 2) / 2;
+        const vanishStart = guideFlight.emergeDuration + guideFlight.flyDuration;
+        const vanishP =
+          guideFlight.elapsed > vanishStart
+            ? THREE.MathUtils.clamp(
+                (guideFlight.elapsed - vanishStart) / guideFlight.vanishDuration,
+                0,
+                1,
+              )
+            : 0;
 
-        // Pulse emerald breadcrumbs along shortest walkable route
+        // Pulse emerald breadcrumbs along shortest walkable street route
         guideFlight.pathNodes.forEach((nId, idx) => {
           const isTarget = idx === guideFlight.pathNodes.length - 1;
           const ring = nodeRings.get(nId);
           const inner = nodeInnerRings.get(nId);
           if (ring && !ring.visible) {
             ring.visible = true;
-            ring.scale.setScalar(isTarget ? pulseScale * 1.15 : 0.72);
+            ring.scale.setScalar(isTarget ? pulseScale * 1.18 : 0.72);
             (ring.material as THREE.MeshBasicMaterial).color.setHex(
               isTarget ? 0x10b981 : 0x6ee7b7,
             );
@@ -987,24 +1030,85 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
           }
         });
 
-        guideFlight.curve.getPointAt(clampedT, _guidePos);
-        const lookT = Math.min(1, clampedT + 0.03);
-        guideFlight.curve.getPointAt(lookT, _guideLook);
-        guideDragon.position.copy(_guidePos);
-        if (clampedT < 0.97) {
-          guideDragon.lookAt(_guideLook);
+        guideFlight.curve.getPointAt(uHead, _guidePos);
+        guideFlight.curve.getTangentAt(uHead, _guideTangent);
+        _guidePerp.set(-_guideTangent.z, 0, _guideTangent.x);
+        if (_guidePerp.lengthSq() > 0.0001) {
+          _guidePerp.normalize();
         } else {
-          guideDragon.rotation.y += delta * 2.2;
+          _guidePerp.set(1, 0, 0);
         }
-        const dragonSegs = guideDragon.userData.bodySegments as THREE.Mesh[] | undefined;
+
+        const flyEnvelope = Math.sin(uHead * Math.PI);
+        const headSway =
+          Math.sin(elapsed * 7.8) * 0.62 * flyEnvelope +
+          (1 - emergeP) * Math.cos(emergeP * Math.PI * 2.5) * 0.45;
+        const headBob =
+          Math.cos(elapsed * 5.2) * 0.34 * flyEnvelope +
+          (emergeP < 1 ? (1 - emergeP) * -0.6 : 0) +
+          vanishP * 2.4;
+        const vanishSwirl = vanishP * Math.sin(vanishP * Math.PI * 4) * (1 - vanishP) * 0.85;
+
+        _guidePos.addScaledVector(_guidePerp, headSway + vanishSwirl);
+        _guidePos.y += headBob;
+
+        const headGroup = guideDragon.userData.head as THREE.Group | undefined;
+        if (headGroup) {
+          headGroup.position.copy(_guidePos);
+          const emergeScale =
+            emergeP < 1 ? Math.max(0.04, emergeP * (1.15 - 0.15 * emergeP)) : 1;
+          const vanishScale = Math.max(0.001, 1 - vanishP);
+          headGroup.scale.setScalar(emergeScale * vanishScale);
+
+          if (vanishP > 0.02) {
+            headGroup.rotation.y += delta * 6.5;
+            headGroup.rotation.x = -0.35;
+          } else {
+            _guideLook.copy(_guidePos).add(_guideTangent);
+            headGroup.lookAt(_guideLook);
+            headGroup.rotateZ(Math.sin(elapsed * 7.8) * 0.24 * flyEnvelope);
+          }
+        }
+
+        const dragonSegs = guideDragon.userData.bodySegments as THREE.Group[] | undefined;
         dragonSegs?.forEach((seg, sIdx) => {
-          seg.position.x = Math.sin(elapsed * 8.5 - sIdx * 0.65) * 0.22;
-          seg.position.y = Math.cos(elapsed * 6.2 - sIdx * 0.55) * 0.14;
+          const uSeg = Math.max(0, uHead - (sIdx + 1) * 0.024);
+          guideFlight.curve!.getPointAt(uSeg, _guideSegPos);
+          guideFlight.curve!.getTangentAt(uSeg, _guideSegLook);
+          _guidePerp.set(-_guideSegLook.z, 0, _guideSegLook.x);
+          if (_guidePerp.lengthSq() > 0.0001) {
+            _guidePerp.normalize();
+          } else {
+            _guidePerp.set(1, 0, 0);
+          }
+
+          const segEnv = 0.22 + 0.78 * Math.sin(uSeg * Math.PI);
+          const segSway = Math.sin(elapsed * 7.8 - (sIdx + 1) * 0.62) * 0.62 * segEnv;
+          const segBob = Math.cos(elapsed * 5.2 - (sIdx + 1) * 0.56) * 0.34 * segEnv;
+          _guideSegPos.addScaledVector(_guidePerp, segSway);
+          _guideSegPos.y += segBob + vanishP * 2.1;
+
+          const segEmerge = THREE.MathUtils.clamp(
+            (guideFlight.elapsed - sIdx * 0.03) / 0.28,
+            0,
+            1,
+          );
+          const segVanish = THREE.MathUtils.clamp(
+            1 - Math.max(0, vanishP * 1.25 - (13 - sIdx) * 0.025),
+            0,
+            1,
+          );
+          seg.position.copy(_guideSegPos);
+          seg.scale.setScalar(Math.max(0.001, segEmerge * segVanish));
+          _guideSegLook.add(_guideSegPos);
+          seg.lookAt(_guideSegLook);
         });
 
-        if (rawT > 1.25) {
+        if (vanishP >= 1) {
           guideFlight.active = false;
           guideDragon.visible = false;
+          presetRef.current = { preset: 'orbit', recentering: true };
+          callbacksRef.current.onPresetAutoChange?.('orbit');
         }
       }
 
@@ -1220,7 +1324,18 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       controls.minPolarAngle = presetRef.current.preset === 'zenith' ? 0.04 : 0.12;
       controls.maxPolarAngle = Math.PI / 2.1;
 
-      if (presetRef.current.recentering) {
+      if (guideFlight.active) {
+        // Track the flying Emerald Dragon in an elevated, wide Orbit view so streets & destination stay clear
+        _targetControlsLook.set(_guidePos.x, 1.3, _guidePos.z);
+        const gOffX = _guidePos.x > 4 ? -9.5 : _guidePos.x < -4 ? 9.5 : 3.5;
+        const gOffZ = _guidePos.z > 6 ? 19.5 : 22.0;
+        _targetCamPos.set(_guidePos.x + gOffX, 22.5, _guidePos.z + gOffZ);
+        const guideLerp = 1 - Math.exp(-3.6 * delta);
+        camera.position.lerp(_targetCamPos, guideLerp);
+        controls.target.lerp(_targetControlsLook, guideLerp);
+        trackedPlayerX = px;
+        trackedPlayerZ = pz;
+      } else if (presetRef.current.recentering) {
         if (presetRef.current.preset === 'overview') {
           _targetControlsLook.set(0, 0, 0);
           _targetCamPos.set(0, 27, 25);

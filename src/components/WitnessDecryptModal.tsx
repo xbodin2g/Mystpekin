@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Brain,
@@ -30,7 +30,8 @@ interface WitnessDecryptModalProps {
   clue: WitnessClue;
   initialMode: DecryptionMode;
   onSwitchMode: (mode: DecryptionMode) => void;
-  onOpenNotebook?: () => void;
+  onOpenNotebook?: (preferredTab?: 'grid' | 'notes') => void;
+  onDecodedChange?: (decoded: boolean) => void;
   onComplete: (autoApply: boolean) => void;
 }
 
@@ -75,6 +76,7 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
   initialMode,
   onSwitchMode,
   onOpenNotebook,
+  onDecodedChange,
   onComplete,
 }) => {
   const witness = WITNESSES[witnessId];
@@ -85,6 +87,8 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
   const [decoded, setDecoded] = useState(false);
   const [autoApply, setAutoApply] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(voiceService.speaking);
+  const onDecodedChangeRef = useRef(onDecodedChange);
+  onDecodedChangeRef.current = onDecodedChange;
 
   useEffect(() => {
     setMode(initialMode);
@@ -92,6 +96,8 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
 
   useEffect(() => {
     setCitizenPuzzle(defaultCitizenPuzzle(witnessId));
+    setDecoded(false);
+    onDecodedChangeRef.current?.(false);
   }, [witnessId]);
 
   useEffect(() => {
@@ -106,6 +112,7 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
     if (!decoded) {
       soundEngine.playDecodeSuccess();
       setDecoded(true);
+      onDecodedChangeRef.current?.(true);
       if (!soundEngine.muted) {
         voiceService.speak(clue.rawStatement, witnessId);
       }
@@ -211,7 +218,7 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
             {onOpenNotebook && (
               <button
                 type="button"
-                onClick={onOpenNotebook}
+                onClick={() => onOpenNotebook(decoded ? 'notes' : 'grid')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4B2318] hover:bg-[#5E2C1E] border border-amber-400/45 text-xs font-bold text-amber-100 cursor-pointer shadow"
                 title="Consulter mes indices et suspects sans quitter l'interrogatoire"
               >
@@ -300,7 +307,7 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
                       {onOpenNotebook && (
                         <button
                           type="button"
-                          onClick={onOpenNotebook}
+                          onClick={() => onOpenNotebook('notes')}
                           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#4B2318] hover:bg-[#5E2C1E] border border-amber-400/45 text-amber-100 text-xs font-bold shadow cursor-pointer"
                         >
                           <BookOpen className="w-3.5 h-3.5 text-amber-300" />

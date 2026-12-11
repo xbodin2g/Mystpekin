@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Dice5,
   Globe,
+  Info,
   Loader2,
   Plus,
   Settings2,
@@ -846,6 +847,30 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                   >
                     Rejoindre
                   </button>
+                </div>
+
+                <div className="rounded-xl bg-amber-950/55 border border-amber-400/35 p-3 text-xs text-amber-100/90 space-y-1.5 leading-relaxed">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-300">
+                    <Info className="w-4 h-4 shrink-0" />
+                    <span>
+                      {typeof window !== 'undefined' &&
+                      window.location.hostname.endsWith('github.io')
+                        ? 'GitHub Pages · Mode Salon en ligne'
+                        : 'Fonctionnement du Salon en ligne'}
+                    </span>
+                  </div>
+                  <p>
+                    GitHub Pages héberge uniquement des fichiers statiques et ne fait pas
+                    tourner le serveur Node.js temps réel. C’est pourquoi la création d’un salon
+                    en ligne ne répond pas sur <strong>github.io</strong> sans serveur externe.
+                  </p>
+                  <p className="text-amber-200/80">
+                    Pour jouer en ligne depuis GitHub Pages, indiquez ci-dessous l’adresse{' '}
+                    <code className="text-amber-300 font-mono-nums">wss://…/ws</code> d’un
+                    serveur Node hébergé (Render, Railway, Fly.io). Sinon, le mode{' '}
+                    <strong>Partie Locale (Solo + IA ou Amis)</strong> fonctionne à 100 % hors
+                    serveur !
+                  </p>
                 </div>
 
                 <div className="pt-2 border-t border-amber-500/20 space-y-1.5">

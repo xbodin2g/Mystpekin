@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, FileText, Users, Volume2, X, RotateCcw } from 'lucide-react';
 import { voiceService } from '../audio/voiceService.ts';
 import {
@@ -24,6 +24,8 @@ interface DeductionDrawerProps {
   mystery: Mystery;
   logs: GameLogEntry[];
   canEditGrid: boolean;
+  requestedTab?: 'grid' | 'notes' | 'story';
+  tabRequestSeq?: number;
   onToggleSuspect: (suspectId: number) => void;
 }
 
@@ -45,9 +47,17 @@ export const DeductionDrawer: React.FC<DeductionDrawerProps> = ({
   mystery,
   logs,
   canEditGrid,
+  requestedTab,
+  tabRequestSeq,
   onToggleSuspect,
 }) => {
   const [tab, setTab] = useState<'grid' | 'notes' | 'story'>('grid');
+
+  useEffect(() => {
+    if (requestedTab && tabRequestSeq) {
+      setTab(requestedTab);
+    }
+  }, [requestedTab, tabRequestSeq]);
 
   if (!isOpen) return null;
 
