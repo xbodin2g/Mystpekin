@@ -9,6 +9,7 @@ import {
   Globe,
   Info,
   Loader2,
+  Play,
   Plus,
   Settings2,
   Sparkles,
@@ -61,6 +62,7 @@ interface LobbySetupProps {
   onOnlineAddBot: () => void;
   onOnlineRemoveBot: (botId: string) => void;
   onOnlineStartGame: () => void;
+  onReplayIntro?: () => void;
 }
 
 export const LobbySetup: React.FC<LobbySetupProps> = ({
@@ -83,6 +85,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
   onOnlineAddBot,
   onOnlineRemoveBot,
   onOnlineStartGame,
+  onReplayIntro,
 }) => {
   const [playersModalOpen, setPlayersModalOpen] = useState(false);
   const [mysteryModalOpen, setMysteryModalOpen] = useState(false);
@@ -97,6 +100,10 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
   const [onlinePresetId, setOnlinePresetId] = useState(DETECTIVE_PRESETS[0].id);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isNarrating, setIsNarrating] = useState(voiceService.speaking);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
+
+  // Garde le code du Salon en ligne intact tout en le masquant du menu principal
+  const showOnlineSalonUi = false;
 
   React.useEffect(() => {
     return voiceService.subscribe(() => setIsNarrating(voiceService.speaking));
@@ -232,7 +239,19 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
               <PWAInstallButton />
             </div>
 
-            {/* Merged 2 Top-Level Play Modes: Partie Locale (Solo / Amis) & Salon en ligne */}
+            {onReplayIntro && (
+              <button
+                type="button"
+                onClick={onReplayIntro}
+                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#381A13] hover:bg-[#4A2218] border border-amber-400/45 text-xs font-bold text-amber-200 hover:text-white cursor-pointer shadow whitespace-nowrap transition-colors"
+                title="Revoir l'introduction animée"
+              >
+                <Play className="w-3.5 h-3.5 text-amber-300" />
+                <span>Revoir l’intro</span>
+              </button>
+            )}
+
+            {/* Merged Top-Level Play Mode Controls (Online Salon hidden without removing logic) */}
             <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-[#341914] border-2 border-amber-500/35 shadow-md">
               <button
                 type="button"
@@ -242,7 +261,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                   setPlayersModalOpen(true);
                 }}
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-display text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  playMode !== 'online'
+                  !showOnlineSalonUi || playMode !== 'online'
                     ? 'bg-[#D93829] text-[#FFF8E6] shadow'
                     : 'text-amber-100/80 hover:text-white'
                 }`}
@@ -250,21 +269,23 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                 <Users className="w-4 h-4" />
                 <span>Partie Locale (Solo / Amis)</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onChangePlayMode('online');
-                  setPlayersModalOpen(true);
-                }}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-display text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  playMode === 'online'
-                    ? 'bg-[#D93829] text-[#FFF8E6] shadow'
-                    : 'text-amber-100/80 hover:text-white'
-                }`}
-              >
-                <Globe className="w-4 h-4" />
-                <span>Salon en ligne</span>
-              </button>
+              {showOnlineSalonUi && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangePlayMode('online');
+                    setPlayersModalOpen(true);
+                  }}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-display text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    playMode === 'online'
+                      ? 'bg-[#D93829] text-[#FFF8E6] shadow'
+                      : 'text-amber-100/80 hover:text-white'
+                  }`}
+                >
+                  <Globe className="w-4 h-4" />
+                  <span>Salon en ligne</span>
+                </button>
+              )}
             </div>
 
             {/* Quick Player / Room Summary Chip */}
@@ -275,7 +296,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
             >
               <Settings2 className="w-4 h-4 text-amber-300" />
               <span>
-                {playMode === 'online'
+                {showOnlineSalonUi && playMode === 'online'
                   ? onlineState.roomCode
                     ? `Salon ${onlineState.roomCode} (${onlineState.members.length})`
                     : 'Configurer le Salon'
@@ -297,24 +318,57 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
             </span>
           </div>
 
-          {/* Clean Number + Title Grid (lightweight & fast to scan in portrait and landscape) */}
+          {/* Mystery Cards with Translucent Own-Illustration Backdrop */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {mysteries.map((m) => {
               const active = m.id === selectedMystery.id;
+              const useImgThumb = Boolean(m.imagePath) && !failedThumbIds[m.id];
               return (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => handleOpenMysteryDetail(m)}
-                  className={`group p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                  className={`group relative overflow-hidden p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 min-h-[88px] ${
                     active
                       ? 'border-amber-300 bg-[#4A2118] shadow-[0_4px_0_rgba(20,7,5,0.75)]'
                       : 'border-amber-500/25 bg-[#311712] hover:border-amber-400/70 hover:bg-[#3B1D16]'
                   }`}
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
-                      <span className="font-mono-nums px-2 py-0.5 rounded bg-[#22100C] border border-amber-500/30">
+                  {/* Translucent illustration frame from the mystery's own artwork */}
+                  <div
+                    className="absolute inset-0 pointer-events-none overflow-hidden"
+                    aria-hidden="true"
+                  >
+                    {useImgThumb ? (
+                      <img
+                        src={m.imagePath}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedThumbIds((prev) => ({ ...prev, [m.id]: true }))
+                        }
+                        className="w-full h-full object-cover opacity-65 group-hover:opacity-85 group-hover:scale-105 transition-all duration-300"
+                      />
+                    ) : (
+                      <div className="w-full h-full opacity-65 group-hover:opacity-80 transition-opacity">
+                        <MysteryIllustration
+                          mystery={m}
+                          className="w-full h-full border-0 rounded-none"
+                        />
+                      </div>
+                    )}
+                    <div
+                      className={`absolute inset-0 ${
+                        active
+                          ? 'bg-gradient-to-r from-[#2D100A]/82 via-[#2D100A]/45 to-transparent'
+                          : 'bg-gradient-to-r from-[#1D0B08]/84 via-[#1D0B08]/48 to-transparent'
+                      }`}
+                    />
+                  </div>
+
+                  <div className="relative z-10 min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                      <span className="font-mono-nums px-2 py-0.5 rounded bg-[#22100C]/90 border border-amber-500/40">
                         N°{m.number}
                       </span>
                       <span>{m.difficulty}</span>
@@ -322,11 +376,11 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                         <span className="text-emerald-300">· Inédite</span>
                       )}
                     </div>
-                    <div className="font-display font-bold text-base text-[#FFF8E6] group-hover:text-amber-200 transition-colors line-clamp-2">
+                    <div className="font-display font-bold text-base text-[#FFF8E6] group-hover:text-amber-200 transition-colors line-clamp-2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.92)]">
                       {m.title}
                     </div>
                   </div>
-                  <div className="shrink-0 w-9 h-9 rounded-xl bg-[#22100C] border border-amber-400/30 flex items-center justify-center text-amber-300 group-hover:bg-[#D93829] group-hover:text-white transition-colors">
+                  <div className="relative z-10 shrink-0 w-9 h-9 rounded-xl bg-[#22100C]/85 border border-amber-400/35 flex items-center justify-center text-amber-300 group-hover:bg-[#D93829] group-hover:text-white transition-colors shadow">
                     <Dice5 className="w-4 h-4" />
                   </div>
                 </button>
@@ -559,13 +613,13 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
               >
                 <Settings2 className="w-4 h-4" />
                 <span>
-                  {playMode === 'online'
+                  {showOnlineSalonUi && playMode === 'online'
                     ? 'Salon en ligne'
                     : `Détectives (${players.length})`}
                 </span>
               </button>
 
-              {playMode !== 'online' ? (
+              {!showOnlineSalonUi || playMode !== 'online' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -616,12 +670,12 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
             <div className="flex items-center justify-between gap-3 border-b border-amber-500/25 pb-3">
               <div>
                 <h2 className="font-display text-xl font-bold text-[#FFF8E6]">
-                  {playMode === 'online'
+                  {showOnlineSalonUi && playMode === 'online'
                     ? 'Salon Multijoueur en Ligne'
                     : 'Partie Locale — Solo contre IA ou Amis'}
                 </h2>
                 <p className="text-xs text-amber-200/75">
-                  {playMode === 'online'
+                  {showOnlineSalonUi && playMode === 'online'
                     ? `Énigme choisie : N°${selectedMystery.number} · ${selectedMystery.title}`
                     : 'Composez librement votre table : jouez seul contre des bots IA ou à plusieurs sur le même écran.'}
                 </p>
@@ -636,7 +690,7 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
               </button>
             </div>
 
-            {playMode !== 'online' ? (
+            {!showOnlineSalonUi || playMode !== 'online' ? (
               <div className="space-y-4">
                 {/* 1-click Local & Solo presets */}
                 <div className="flex flex-wrap gap-1.5">

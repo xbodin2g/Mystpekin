@@ -22,7 +22,7 @@ export const BoxIntroOverlay: React.FC<BoxIntroOverlayProps> = ({ onFinish }) =>
   const [videoMuted, setVideoMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const introVideoSrc = `${import.meta.env.BASE_URL}assets/aistudio/1796937700226_5e046a43.mp4`;
+  const introVideoSrc = `${import.meta.env.BASE_URL}assets/aistudio/1796937700226_edit_ddb70abe.mp4`;
 
   const toggleVideoMute = () => {
     setVideoMuted((prev) => {
@@ -119,37 +119,17 @@ export const BoxIntroOverlay: React.FC<BoxIntroOverlayProps> = ({ onFinish }) =>
       >
         <div className="relative w-full aspect-video rounded-2xl overflow-hidden border-[3px] border-amber-400/80 shadow-[0_28px_80px_rgba(0,0,0,0.78)] bg-[#1B0906]">
           {introStage === 'video' ? (
-            <>
-              <video
-                ref={videoRef}
-                src={introVideoSrc}
-                autoPlay
-                muted={videoMuted}
-                playsInline
-                onEnded={() => setIntroStage('cover')}
-                onError={() => setIntroStage('cover')}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute bottom-3 right-3 flex items-center gap-2 z-10">
-                <button
-                  type="button"
-                  onClick={toggleVideoMute}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D0C08]/85 hover:bg-[#381A13] border border-amber-400/50 text-amber-200 text-xs font-bold shadow-lg cursor-pointer"
-                  title={videoMuted ? 'Activer le son de la vidéo' : 'Couper le son'}
-                >
-                  {videoMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                  <span>{videoMuted ? 'Son coupé' : 'Son actif'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIntroStage('cover')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#D93829]/90 hover:bg-[#B91C1C] border border-amber-300/60 text-white text-xs font-bold shadow-lg cursor-pointer"
-                >
-                  <span>Passer la vidéo</span>
-                  <SkipForward className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </>
+            <video
+              ref={videoRef}
+              src={introVideoSrc}
+              autoPlay
+              muted={videoMuted}
+              playsInline
+              preload="auto"
+              onEnded={() => setIntroStage('cover')}
+              onError={() => setIntroStage('cover')}
+              className="w-full h-full object-cover"
+            />
           ) : (
             <motion.div
               initial={{ opacity: 0, scale: 1.03 }}
@@ -166,6 +146,28 @@ export const BoxIntroOverlay: React.FC<BoxIntroOverlayProps> = ({ onFinish }) =>
             </motion.div>
           )}
         </div>
+
+        {introStage === 'video' && (
+          <div className="mt-3 w-full flex flex-wrap items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={toggleVideoMute}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#381A13] hover:bg-[#4A2218] border border-amber-400/50 text-amber-200 text-xs font-bold shadow-lg cursor-pointer transition-colors"
+              title={videoMuted ? 'Activer le son de la vidéo' : 'Couper le son'}
+            >
+              {videoMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              <span>{videoMuted ? 'Activer le son' : 'Couper le son'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIntroStage('cover')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/60 text-white text-xs font-bold shadow-lg cursor-pointer transition-colors"
+            >
+              <span>Passer la vidéo</span>
+              <SkipForward className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* Action Bar */}
         <motion.div

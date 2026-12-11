@@ -1328,15 +1328,33 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
     { x: -14.5, z: -8.5, rot: Math.PI / 2, scale: 0.98, compound: true, hasTree: false },
   ];
 
+  const sharedPadCompoundGeo = new THREE.BoxGeometry(1.85, 0.1, 1.6);
+  const sharedPadSimpleGeo = new THREE.BoxGeometry(1.35, 0.1, 1.15);
+  const sharedBodyCompoundGeo = new THREE.BoxGeometry(1.35, 0.72, 0.85);
+  const sharedBodySimpleGeo = new THREE.BoxGeometry(1.08, 0.72, 0.85);
+  const sharedWindowGeo = new THREE.BoxGeometry(0.18, 0.24, 0.03);
+  const sharedRoofCompoundGeo = new THREE.ConeGeometry(1.04, 0.56, 4);
+  sharedRoofCompoundGeo.rotateY(Math.PI / 4);
+  const sharedRoofSimpleGeo = new THREE.ConeGeometry(0.86, 0.56, 4);
+  sharedRoofSimpleGeo.rotateY(Math.PI / 4);
+  const sharedSideWingGeo = new THREE.BoxGeometry(0.42, 0.52, 0.82);
+  const sharedWingRoofGeo = new THREE.ConeGeometry(0.48, 0.34, 4);
+  sharedWingRoofGeo.rotateY(Math.PI / 4);
+  const sharedCourtyardWallGeo = new THREE.BoxGeometry(1.1, 0.26, 0.1);
+  const sharedMiniLanternGeo = new THREE.SphereGeometry(0.08, 8, 8);
+  const sharedMiniTrunkGeo = new THREE.CylinderGeometry(0.045, 0.065, 0.32, 6);
+  const sharedMiniFoliageGeo = new THREE.SphereGeometry(0.18, 8, 8);
+
   spots.forEach((spot, idx) => {
     const cluster = new THREE.Group();
     const wMat = wallMats[idx % wallMats.length];
     const rMat = roofMats[idx % roofMats.length];
 
     // 1. Stone courtyard pad flush with board
-    const padW = spot.compound ? 1.85 : 1.35;
-    const padD = spot.compound ? 1.6 : 1.15;
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(padW, 0.1, padD), stoneBaseMat);
+    const pad = new THREE.Mesh(
+      spot.compound ? sharedPadCompoundGeo : sharedPadSimpleGeo,
+      stoneBaseMat,
+    );
     pad.position.y = 0.05;
     pad.receiveShadow = true;
     addInkOutline(pad, 1.03);
@@ -1347,7 +1365,10 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
     const houseH = 0.72;
     const houseD = 0.85;
     const bodyZ = spot.compound ? -0.22 : 0;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(houseW, houseH, houseD), wMat);
+    const body = new THREE.Mesh(
+      spot.compound ? sharedBodyCompoundGeo : sharedBodySimpleGeo,
+      wMat,
+    );
     body.position.set(0, 0.1 + houseH / 2, bodyZ);
     body.castShadow = true;
     body.receiveShadow = true;
@@ -1356,14 +1377,15 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
 
     // Warm paper shoji window bars that light up warmly at Twilight
     [-houseW * 0.28, houseW * 0.28].forEach((wx) => {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.03), houseWindowMat);
+      const win = new THREE.Mesh(sharedWindowGeo, houseWindowMat);
       win.position.set(wx, 0.48, bodyZ + houseD / 2 + 0.015);
       cluster.add(win);
     });
 
-    const roofGeo = new THREE.ConeGeometry(spot.compound ? 1.04 : 0.86, 0.56, 4);
-    roofGeo.rotateY(Math.PI / 4);
-    const roof = new THREE.Mesh(roofGeo, rMat);
+    const roof = new THREE.Mesh(
+      spot.compound ? sharedRoofCompoundGeo : sharedRoofSimpleGeo,
+      rMat,
+    );
     roof.position.set(0, 0.1 + houseH + 0.25, bodyZ);
     roof.scale.set(1.08, 1, 0.84);
     roof.castShadow = true;
@@ -1372,27 +1394,24 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
 
     // 3. Optional Siheyuan courtyard wing & perimeter wall for larger inner blocks
     if (spot.compound) {
-      const sideWing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.82), wMat);
+      const sideWing = new THREE.Mesh(sharedSideWingGeo, wMat);
       sideWing.position.set(-0.68, 0.36, 0.28);
-      sideWing.castShadow = true;
       addInkOutline(sideWing, 1.05);
       cluster.add(sideWing);
 
-      const wingRoofGeo = new THREE.ConeGeometry(0.48, 0.34, 4);
-      wingRoofGeo.rotateY(Math.PI / 4);
-      const wingRoof = new THREE.Mesh(wingRoofGeo, rMat);
+      const wingRoof = new THREE.Mesh(sharedWingRoofGeo, rMat);
       wingRoof.position.set(-0.68, 0.76, 0.28);
       wingRoof.scale.set(0.84, 1, 1.18);
       addInkOutline(wingRoof, 1.06);
       cluster.add(wingRoof);
 
       // Front courtyard garden wall + tiny warm lantern
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.1), courtyardWallMat);
+      const wall = new THREE.Mesh(sharedCourtyardWallGeo, courtyardWallMat);
       wall.position.set(0.24, 0.22, 0.68);
       addInkOutline(wall, 1.04);
       cluster.add(wall);
 
-      const miniLantern = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), miniLanternMat);
+      const miniLantern = new THREE.Mesh(sharedMiniLanternGeo, miniLanternMat);
       miniLantern.position.set(0.42, 0.58, 0.52);
       cluster.add(miniLantern);
     }
@@ -1401,13 +1420,12 @@ export function buildMiniCityHouses(maxAnisotropy = 4): THREE.Group {
     if (spot.hasTree && spot.compound) {
       const tx = 0.84;
       const tz = 0.62;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.32, 6), trunkMat);
+      const trunk = new THREE.Mesh(sharedMiniTrunkGeo, trunkMat);
       trunk.position.set(tx, 0.24, tz);
       cluster.add(trunk);
 
-      const foliage = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), treeMat);
+      const foliage = new THREE.Mesh(sharedMiniFoliageGeo, treeMat);
       foliage.position.set(tx, 0.48, tz);
-      foliage.castShadow = true;
       addInkOutline(foliage, 1.07);
       cluster.add(foliage);
     }
@@ -1588,36 +1606,33 @@ export function buildCherryBlossomTrees(): THREE.Group {
     emissiveIntensity: 0.06,
   });
 
+  const sharedTrunkGeo = new THREE.CylinderGeometry(0.11, 0.19, 1.35, 7);
+  const sharedBranchGeo = new THREE.CylinderGeometry(0.06, 0.09, 0.72, 6);
+  const puffs: Array<{ x: number; y: number; z: number; geo: THREE.DodecahedronGeometry }> = [
+    { x: 0, y: 1.56, z: 0, geo: new THREE.DodecahedronGeometry(0.56, 1) },
+    { x: -0.36, y: 1.4, z: 0.22, geo: new THREE.DodecahedronGeometry(0.42, 1) },
+    { x: 0.38, y: 1.44, z: -0.18, geo: new THREE.DodecahedronGeometry(0.44, 1) },
+    { x: 0.1, y: 1.72, z: 0.26, geo: new THREE.DodecahedronGeometry(0.34, 1) },
+    { x: -0.18, y: 1.66, z: -0.26, geo: new THREE.DodecahedronGeometry(0.35, 1) },
+  ];
+
   CHERRY_TREE_SPOTS.forEach((sp, idx) => {
     const tree = new THREE.Group();
 
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.19, 1.35, 7),
-      barkMat,
-    );
+    const trunk = new THREE.Mesh(sharedTrunkGeo, barkMat);
     trunk.position.y = 0.67;
     trunk.rotation.z = idx % 2 === 0 ? 0.07 : -0.07;
     trunk.castShadow = true;
     addInkOutline(trunk, 1.07);
     tree.add(trunk);
 
-    const branch1 = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.09, 0.72, 6),
-      barkMat,
-    );
+    const branch1 = new THREE.Mesh(sharedBranchGeo, barkMat);
     branch1.position.set(0.24, 1.25, 0.05);
     branch1.rotation.z = -0.58;
     tree.add(branch1);
 
-    const puffs: Array<{ x: number; y: number; z: number; r: number }> = [
-      { x: 0, y: 1.56, z: 0, r: 0.56 },
-      { x: -0.36, y: 1.4, z: 0.22, r: 0.42 },
-      { x: 0.38, y: 1.44, z: -0.18, r: 0.44 },
-      { x: 0.1, y: 1.72, z: 0.26, r: 0.34 },
-      { x: -0.18, y: 1.66, z: -0.26, r: 0.35 },
-    ];
     puffs.forEach((pf) => {
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(pf.r, 1), blossomUniformMat);
+      const puff = new THREE.Mesh(pf.geo, blossomUniformMat);
       puff.position.set(pf.x, pf.y, pf.z);
       puff.castShadow = true;
       addInkOutline(puff, 1.055);

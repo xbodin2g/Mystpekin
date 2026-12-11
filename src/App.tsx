@@ -707,6 +707,7 @@ export default function App() {
               );
             }
           }}
+          onReplayIntro={() => setShowIntro(true)}
         />
         <OfflineIndicator />
       </>

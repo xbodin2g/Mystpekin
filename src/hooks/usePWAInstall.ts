@@ -34,6 +34,9 @@ export function usePWAInstall() {
         }, 60 * 60 * 1000);
       }
     },
+    onRegisterError() {
+      // Ignore SW registration issues in restricted environments or preview iframes
+    },
   });
 
   useEffect(() => {

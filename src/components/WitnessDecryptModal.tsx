@@ -3,12 +3,15 @@ import {
   BookOpen,
   Brain,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   FlipVertical2,
   Grid,
   Grid3X3,
   Lightbulb,
   Palette,
+  Puzzle,
   RotateCcw,
   RotateCw,
   Sparkles,
@@ -17,13 +20,25 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import puzzleBellTower from '../assets/images/puzzle_bell_tower_1797031002614.jpg';
+import puzzleCanalSampan from '../assets/images/puzzle_canal_sampan_1797030979780.jpg';
+import puzzleDragonParade from '../assets/images/puzzle_dragon_parade_1797030958222.jpg';
+import puzzleGoldenJeweler from '../assets/images/puzzle_golden_jeweler_1797031005381.jpg';
+import puzzleHarborJunk from '../assets/images/puzzle_harbor_junk_1797031004197.jpg';
+import puzzleImperialTea from '../assets/images/puzzle_imperial_tea_1797030959114.jpg';
+import puzzleJadePalace from '../assets/images/puzzle_jade_palace_1797030958273.jpg';
+import puzzleLacquerFeast from '../assets/images/puzzle_lacquer_feast_1797030982176.jpg';
+import puzzleLotusPavilion from '../assets/images/puzzle_lotus_pavilion_1797031003293.jpg';
+import puzzleNightMarket from '../assets/images/puzzle_night_market_1797030979810.jpg';
+import puzzleRickshawAlley from '../assets/images/puzzle_rickshaw_alley_1797030959051.jpg';
+import puzzleSilkLaundry from '../assets/images/puzzle_silk_laundry_1797030979964.jpg';
 import { soundEngine } from '../audio/soundEngine.ts';
 import { voiceService } from '../audio/voiceService.ts';
 import { DRAGON_INFO, WITNESSES } from '../game/constants.ts';
 import { DecryptionMode, DragonColor, LocationId, WitnessClue } from '../game/types.ts';
 import { WitnessPortrait } from './WitnessPortrait.tsx';
 
-type CitizenPuzzleVariant = 'taquin' | 'logic' | 'lights' | 'pekidoku' | 'colorsort';
+type CitizenPuzzleVariant = 'puzzle' | 'taquin' | 'logic' | 'lights' | 'pekidoku' | 'colorsort';
 
 interface WitnessDecryptModalProps {
   witnessId: LocationId;
@@ -64,9 +79,9 @@ function defaultCitizenPuzzle(witnessId: LocationId): CitizenPuzzleVariant {
     case 'port':
       return 'logic';
     case 'restaurant':
-      return 'pekidoku';
+      return 'puzzle';
     default:
-      return 'logic';
+      return 'puzzle';
   }
 }
 
@@ -150,6 +165,7 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
 
     const seedKey = `${witnessId}:${clue.rawStatement}`;
     const puzzleTabs: Array<{ id: CitizenPuzzleVariant; label: string }> = [
+      { id: 'puzzle', label: 'Puzzle' },
       { id: 'pekidoku', label: 'Pékidoku' },
       { id: 'colorsort', label: 'Tri Couleurs' },
       { id: 'logic', label: 'Éducation Dragon' },
@@ -176,6 +192,14 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
           ))}
         </div>
 
+        {citizenPuzzle === 'puzzle' && (
+          <TactilePicturePuzzleStage
+            witnessId={witnessId}
+            seedKey={seedKey}
+            decoded={decoded}
+            onDecode={markDecoded}
+          />
+        )}
         {citizenPuzzle === 'taquin' && (
           <TactileSlidingTaquinStage seedKey={seedKey} decoded={decoded} onDecode={markDecoded} />
         )}
@@ -2273,4 +2297,293 @@ const TactileColorSortStage: React.FC<{
     </div>
   );
 };
+
+// ---------------------------------------------------------------------------
+// 8. Citizen Puzzle 6: Puzzle Estampe 3x3 (TactilePicturePuzzleStage)
+// ---------------------------------------------------------------------------
+export function createSolvablePicturePuzzle(seed: number): number[] {
+  const arr = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  let rng = (seed >>> 0) || 48271;
+  const nextRand = () => {
+    rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+    return rng / 4294967296;
+  };
+
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+
+  const correctCount = arr.filter((v, idx) => v === idx).length;
+  if (correctCount > 3) {
+    return [4, 7, 0, 8, 2, 6, 1, 5, 3];
+  }
+  return arr;
+}
+
+export function isPicturePuzzleSolved(order: number[]): boolean {
+  return order.length === 9 && order.every((pieceId, slotIdx) => pieceId === slotIdx);
+}
+
+interface PuzzleArtwork {
+  id: string;
+  title: string;
+  src: string;
+}
+
+const PUZZLE_ARTWORKS: PuzzleArtwork[] = [
+  { id: 'dragon_parade', title: 'Parade du Dragon Émeraude', src: puzzleDragonParade },
+  { id: 'rickshaw_alley', title: 'Course de Pousse-Pousse', src: puzzleRickshawAlley },
+  { id: 'jade_palace', title: 'Cour du Palais de Jade', src: puzzleJadePalace },
+  { id: 'imperial_tea', title: 'Jardin de Thé Impérial', src: puzzleImperialTea },
+  { id: 'night_market', title: 'Marché de Nuit aux Épices', src: puzzleNightMarket },
+  { id: 'canal_sampan', title: 'Sampans du Grand Canal', src: puzzleCanalSampan },
+  { id: 'silk_laundry', title: 'Cour des Soieries', src: puzzleSilkLaundry },
+  { id: 'lacquer_feast', title: 'Banquet du Canard Laqué', src: puzzleLacquerFeast },
+  { id: 'golden_jeweler', title: 'Échoppe du Joaillier', src: puzzleGoldenJeweler },
+  { id: 'lotus_pavilion', title: 'Pavillon aux Lotus', src: puzzleLotusPavilion },
+  { id: 'bell_tower', title: 'Tour de la Cloche', src: puzzleBellTower },
+  { id: 'harbor_junk', title: 'Jonques du Port', src: puzzleHarborJunk },
+];
+
+const WITNESS_PREFERRED_ARTWORK: Partial<Record<LocationId, number>> = {
+  palais_jade: 2,
+  laverie: 6,
+  marche: 4,
+  salon_beaute: 9,
+  port: 11,
+  restaurant: 7,
+  temple: 10,
+  bijouterie: 8,
+};
+
+const TactilePicturePuzzleStage: React.FC<{
+  witnessId: LocationId;
+  seedKey: string;
+  decoded: boolean;
+  onDecode: () => void;
+}> = ({ witnessId, seedKey, decoded, onDecode }) => {
+  const defaultArtIdx = useMemo(() => {
+    const baseOffset = WITNESS_PREFERRED_ARTWORK[witnessId] ?? 0;
+    return (baseOffset + (hashSeed(seedKey) % PUZZLE_ARTWORKS.length)) % PUZZLE_ARTWORKS.length;
+  }, [witnessId, seedKey]);
+
+  const [artIndex, setArtIndex] = useState<number>(defaultArtIdx);
+  const initialOrder = useMemo(
+    () => createSolvablePicturePuzzle(hashSeed(`${seedKey}:art:${artIndex}`)),
+    [seedKey, artIndex],
+  );
+  const [order, setOrder] = useState<number[]>(initialOrder);
+  const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
+
+  useEffect(() => {
+    setArtIndex(defaultArtIdx);
+  }, [defaultArtIdx]);
+
+  useEffect(() => {
+    setOrder(initialOrder);
+    setSelectedSlot(null);
+  }, [initialOrder]);
+
+  const artwork = PUZZLE_ARTWORKS[artIndex] ?? PUZZLE_ARTWORKS[0];
+  const solved = isPicturePuzzleSolved(order);
+  const alignedCount = order.filter((pieceId, slotIdx) => pieceId === slotIdx).length;
+
+  useEffect(() => {
+    if (solved && !decoded) {
+      onDecode();
+    }
+  }, [solved, decoded, onDecode]);
+
+  const handleTileClick = (slotIdx: number) => {
+    if (solved) return;
+    if (selectedSlot === null) {
+      soundEngine.playStepTick();
+      setSelectedSlot(slotIdx);
+      return;
+    }
+    if (selectedSlot === slotIdx) {
+      setSelectedSlot(null);
+      return;
+    }
+
+    soundEngine.playCardFlip();
+    setOrder((prev) => {
+      const next = [...prev];
+      const tmp = next[selectedSlot];
+      next[selectedSlot] = next[slotIdx];
+      next[slotIdx] = tmp;
+      return next;
+    });
+    setSelectedSlot(null);
+  };
+
+  const applyHint = () => {
+    if (solved) return;
+    const targetSlot = order.findIndex((pieceId, idx) => pieceId !== idx);
+    if (targetSlot < 0) return;
+    const holderSlot = order.indexOf(targetSlot);
+    if (holderSlot < 0) return;
+    soundEngine.playCardFlip();
+    setOrder((prev) => {
+      const next = [...prev];
+      const tmp = next[targetSlot];
+      next[targetSlot] = next[holderSlot];
+      next[holderSlot] = tmp;
+      return next;
+    });
+    setSelectedSlot(null);
+  };
+
+  const cycleArtwork = (delta: number) => {
+    if (solved) return;
+    soundEngine.playStepTick();
+    setArtIndex((prev) => (prev + delta + PUZZLE_ARTWORKS.length) % PUZZLE_ARTWORKS.length);
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-amber-100/90">
+        <span className="flex items-center gap-1.5">
+          <Puzzle className="w-4 h-4 text-amber-300 shrink-0" />
+          <span>{artwork.title} — échangez deux pièces pour reconstituer l’illustration</span>
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono-nums text-amber-300 mr-1">{alignedCount}/9 PIÈCES</span>
+          <div className="inline-flex items-center rounded border border-amber-400/35 bg-[#3C1C14] overflow-hidden">
+            <button
+              type="button"
+              disabled={solved}
+              onClick={() => cycleArtwork(-1)}
+              className="px-1.5 py-0.5 text-amber-200 hover:text-white cursor-pointer disabled:opacity-40"
+              title="Illustration précédente"
+              aria-label="Illustration précédente"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span className="font-mono-nums text-[11px] px-1.5 text-amber-200">
+              {artIndex + 1}/{PUZZLE_ARTWORKS.length}
+            </span>
+            <button
+              type="button"
+              disabled={solved}
+              onClick={() => cycleArtwork(1)}
+              className="px-1.5 py-0.5 text-amber-200 hover:text-white cursor-pointer disabled:opacity-40"
+              title="Illustration suivante"
+              aria-label="Illustration suivante"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowPreview((p) => !p)}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
+              showPreview
+                ? 'bg-amber-400 text-[#291410] border-amber-200'
+                : 'bg-[#3C1C14] border-amber-400/35 text-amber-200 hover:text-white'
+            }`}
+          >
+            <Eye className="w-3 h-3" />
+            <span>Modèle</span>
+          </button>
+          <button
+            type="button"
+            disabled={solved}
+            onClick={applyHint}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#3C1C14] border border-amber-400/35 text-[11px] text-amber-200 hover:text-white cursor-pointer disabled:opacity-40"
+          >
+            <Lightbulb className="w-3 h-3" />
+            <span>Indice</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOrder(initialOrder);
+              setSelectedSlot(null);
+            }}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#3C1C14] border border-amber-400/35 text-[11px] text-amber-200 hover:text-white cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Rebrasser</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border-2 border-amber-500/45 bg-gradient-to-b from-[#3A1912] to-[#230E0A] p-4 flex flex-col sm:flex-row items-center justify-center gap-4">
+        <div
+          className={`grid grid-cols-3 p-2 rounded-xl bg-[#180A07] border border-amber-500/35 shadow-inner w-full max-w-[312px] ${
+            solved ? 'gap-0.5' : 'gap-1.5'
+          }`}
+        >
+          {order.map((pieceId, slotIdx) => {
+            const srcRow = Math.floor(pieceId / 3);
+            const srcCol = pieceId % 3;
+            const isSelected = selectedSlot === slotIdx;
+            const isAligned = pieceId === slotIdx;
+
+            return (
+              <button
+                key={slotIdx}
+                type="button"
+                onClick={() => handleTileClick(slotIdx)}
+                className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all cursor-pointer select-none bg-[#230E0A] ${
+                  isSelected
+                    ? 'scale-105 z-10 border-amber-300 ring-2 ring-amber-300 shadow-xl'
+                    : solved
+                      ? 'border-emerald-400/80 rounded-none'
+                      : isAligned
+                        ? 'border-emerald-400/75 hover:border-amber-300'
+                        : 'border-amber-600/45 hover:border-amber-300'
+                }`}
+                aria-label={`Emplacement ${slotIdx + 1}, pièce ${pieceId + 1}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="block w-full h-full"
+                  style={{
+                    backgroundImage: `url(${artwork.src})`,
+                    backgroundSize: '300% 300%',
+                    backgroundPosition: `${srcCol * 50}% ${srcRow * 50}%`,
+                    backgroundRepeat: 'no-repeat',
+                  }}
+                />
+                {!solved && (
+                  <span
+                    className={`absolute bottom-1 right-1 px-1 rounded text-[9px] font-bold leading-tight shadow ${
+                      isAligned
+                        ? 'bg-emerald-950/85 text-emerald-200 border border-emerald-400/60'
+                        : 'bg-[#1D0B08]/80 text-amber-200/90'
+                    }`}
+                  >
+                    {pieceId + 1}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {showPreview && (
+          <div className="shrink-0 flex flex-col items-center gap-1.5">
+            <div className="w-36 h-36 rounded-xl overflow-hidden border-2 border-amber-300/75 shadow-lg bg-[#180A07]">
+              <img
+                src={artwork.src}
+                alt={artwork.title}
+                className="w-full h-full object-cover block"
+              />
+            </div>
+            <span className="text-[11px] font-bold text-amber-200/90 text-center max-w-[144px]">
+              {artwork.title}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 

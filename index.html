@@ -28,6 +28,49 @@
       href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Nunito:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <style>
+      html, body { background-color: #22110E; color: #FFF3D6; margin: 0; min-height: 100%; }
+    </style>
+    <script>
+      (function () {
+        var RELOAD_KEY = 'pekin_chunk_recover_v1';
+        function recoverFromStaleCache() {
+          try {
+            if (sessionStorage.getItem(RELOAD_KEY)) return;
+            sessionStorage.setItem(RELOAD_KEY, '1');
+            var p = Promise.resolve();
+            if ('serviceWorker' in navigator) {
+              p = p.then(function () {
+                return navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                });
+              });
+            }
+            if ('caches' in window) {
+              p = p.then(function () {
+                return caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                });
+              });
+            }
+            p.finally(function () { window.location.reload(); });
+          } catch (e) {}
+        }
+        window.addEventListener('vite:preloadError', recoverFromStaleCache);
+        window.addEventListener('error', function (ev) {
+          var t = ev && ev.target;
+          if (!t) return;
+          if (t.tagName === 'SCRIPT') {
+            recoverFromStaleCache();
+          } else if (t.tagName === 'LINK') {
+            var href = t.getAttribute('href') || '';
+            if (href && href.indexOf('fonts.googleapis.com') === -1 && href.indexOf('fonts.gstatic.com') === -1) {
+              recoverFromStaleCache();
+            }
+          }
+        }, true);
+      })();
+    </script>
   </head>
   <body class="bg-[#22110E] text-[#FFF3D6] antialiased selection:bg-[#D93829] selection:text-white overflow-x-hidden">
     <div id="root"></div>

@@ -1,7 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   BOARD_NODES,
   findShortestPath,
@@ -112,6 +111,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   onSelectDragonToMove,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const [webglError, setWebglError] = useState(false);
   const stateRef = useRef(gameState);
   const interactRef = useRef(canLocalInteract);
   const autoFollowRef = useRef(autoFollowCamera);
@@ -194,25 +194,26 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     const camera = new THREE.PerspectiveCamera(44, width / height, 0.5, 175);
     camera.position.set(0, 26, 25);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setWebglError(true);
+      return;
+    }
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl ? 0.9 : Math.min(window.devicePixelRatio || 1, 1.5),
+    );
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
-
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(
-      new RoomEnvironment(),
-      0.04,
-    ).texture;
-    pmremGenerator.dispose();
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
@@ -253,15 +254,13 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
 
     // Real warm non-shadow PointLights that bathe streets, eaves, and pawns in warm amber light in Twilight!
     const lanternPointSpecs: Array<[number, number, number, number]> = [
-      [0, 1.85, -2.6, 0xff9436],
-      [0, 1.85, 2.6, 0xff9436],
-      [-2.6, 1.85, 0, 0xff8030],
-      [2.6, 1.85, 0, 0xff8030],
-      [-10.2, 2.3, -10.2, 0xffa64d],
-      [10.2, 2.3, 10.2, 0xffa64d],
+      [0, 1.9, -3.2, 0xff9436],
+      [0, 1.9, 3.2, 0xff9436],
+      [-9.5, 2.3, -9.5, 0xffa64d],
+      [9.5, 2.3, 9.5, 0xffa64d],
     ];
     const streetPointLights = lanternPointSpecs.map(([x, y, z, color]) => {
-      const pt = new THREE.PointLight(color, 0, 15, 1.5);
+      const pt = new THREE.PointLight(color, 0, 19, 1.4);
       pt.position.set(x, y, z);
       scene.add(pt);
       return pt;
@@ -718,7 +717,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
           frameId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
+          frameId = window.setTimeout(cb, 24);
         }
       };
       frameId = window.setTimeout(poll, 5);
@@ -1443,5 +1442,20 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     };
   }, []);
 
-  return <div ref={mountRef} className="w-full h-full relative" />;
+  return (
+    <div ref={mountRef} className="w-full h-full relative">
+      {webglError && (
+        <div className="absolute inset-0 flex items-center justify-center bg-[#22110E] p-6 text-center">
+          <div className="max-w-md rounded-2xl border-2 border-amber-400/50 bg-[#2D1611] p-6 space-y-3 shadow-2xl">
+            <h2 className="font-display text-xl font-bold text-amber-300">
+              Accélération graphique indisponible
+            </h2>
+            <p className="text-sm text-amber-100/90">
+              Votre navigateur PC bloque WebGL. Activez l’accélération matérielle dans les paramètres du navigateur puis rechargez la page.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
