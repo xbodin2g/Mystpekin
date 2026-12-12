@@ -701,35 +701,39 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     let trackedPlayerZ = initialActiveNode.z;
 
     // Jingle-synced Board Entrance Dragon state:
-    // Uses the exact same CatmullRomCurve3 arc-length spline & sculpted proportions as guideFlight,
-    // circling Place Centrale then lunging toward the camera on the 3.35s crescendo and vanishing on the 4.80s last note.
+    // Uses the exact same CatmullRomCurve3 arc-length spline & sculpted proportions as guideFlight.
+    // Runway points before u=0.22 ensure the full 20-segment dragon is already unfurled on frame 1,
+    // and follow-through exit points after u=0.86 let it sweep cleanly upward on the 4.75s final note.
     const introCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(0.0, 1.05, -4.8),
-        new THREE.Vector3(4.5, 1.65, -2.6),
-        new THREE.Vector3(5.0, 2.2, 2.2),
-        new THREE.Vector3(1.4, 2.7, 4.8),
-        new THREE.Vector3(-3.8, 3.1, 3.2),
-        new THREE.Vector3(-4.6, 3.4, -1.6),
-        new THREE.Vector3(-1.6, 3.7, -4.3),
-        new THREE.Vector3(3.0, 4.05, -2.0),
-        new THREE.Vector3(2.8, 4.35, 2.6),
-        new THREE.Vector3(0.6, 4.95, 7.0),
-        new THREE.Vector3(0.0, 5.75, 11.0),
-        new THREE.Vector3(0.15, 6.45, 11.7),
+        new THREE.Vector3(-6.0, 1.35, -8.5),
+        new THREE.Vector3(-2.0, 1.15, -6.2),
+        new THREE.Vector3(2.0, 1.35, -4.4),
+        new THREE.Vector3(4.8, 1.75, -1.4),
+        new THREE.Vector3(4.4, 2.25, 2.8),
+        new THREE.Vector3(0.4, 2.75, 4.9),
+        new THREE.Vector3(-4.0, 3.15, 2.8),
+        new THREE.Vector3(-4.4, 3.5, -1.8),
+        new THREE.Vector3(-1.2, 3.85, -4.3),
+        new THREE.Vector3(3.2, 4.15, -1.8),
+        new THREE.Vector3(2.6, 4.45, 2.6),
+        new THREE.Vector3(0.6, 5.05, 6.8),
+        new THREE.Vector3(0.0, 5.65, 10.6),
+        new THREE.Vector3(0.4, 7.6, 12.6),
+        new THREE.Vector3(1.1, 11.4, 14.8),
       ],
       false,
       'catmullrom',
       0.45,
     );
-    const introSegStepU = Math.min(0.022, 0.46 / Math.max(12, introCurve.getLength()));
+    const introSegStepU = Math.min(0.018, 0.46 / Math.max(12, introCurve.getLength()));
     const introFlight = {
       active: false,
       elapsed: 0,
-      emergeDuration: 0.36,
-      flyDuration: 3.94,
-      vanishDuration: 0.5,
-      duration: 4.8,
+      uStart: 0.22,
+      emergeDuration: 0.16,
+      vanishStart: 4.35,
+      duration: 4.75,
     };
 
     // Guide Dragon road-following spline flight state
@@ -825,8 +829,8 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         guideDragon.position.set(0, 0, 0);
         guideDragon.rotation.set(0, 0, 0);
         guideDragon.visible = true;
-        camera.position.set(0, 12.8, 21.5);
-        controls.target.set(0, 1.3, 0);
+        camera.position.set(0, 13.2, 21.5);
+        controls.target.set(0, 1.6, 0);
       } else if (introRequestRef.current === 0 && introFlight.active) {
         // Skipped externally
         introFlight.active = false;
@@ -1056,28 +1060,31 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         });
       }
 
-      // Jingle-synced Board Entrance Dragon Animation (same spline aesthetic as guide dragon, finishing on the last note at 4.80s)
+      // Jingle-synced Board Entrance Dragon Animation (full serpent from frame 1, finishing smoothly upward on the 4.75s final note)
       if (introFlight.active) {
         const audioTime = callbacksRef.current.getBoardIntroAudioTime?.() ?? null;
-        if (audioTime !== null && audioTime >= 0) {
-          introFlight.elapsed = Math.max(introFlight.elapsed + delta * 0.25, audioTime);
+        if (audioTime !== null && audioTime > 0.02) {
+          introFlight.elapsed = audioTime;
         } else {
           introFlight.elapsed += delta;
         }
 
         const tSec = introFlight.elapsed;
         const emergeP = THREE.MathUtils.clamp(tSec / introFlight.emergeDuration, 0, 1);
-        const flyRaw =
-          (tSec - introFlight.emergeDuration) / introFlight.flyDuration;
-        const flyP = THREE.MathUtils.clamp(flyRaw, 0, 1);
-        const uHead =
-          flyP < 0.5
-            ? 2 * flyP * flyP
-            : 1 - Math.pow(-2 * flyP + 2, 2) / 2;
-        const vanishStart = introFlight.emergeDuration + introFlight.flyDuration;
+        const flyP = THREE.MathUtils.clamp(tSec / introFlight.duration, 0, 1);
+        const uHead = THREE.MathUtils.lerp(
+          introFlight.uStart,
+          1.0,
+          Math.pow(flyP, 0.94),
+        );
         const vanishP =
-          tSec > vanishStart
-            ? THREE.MathUtils.clamp((tSec - vanishStart) / introFlight.vanishDuration, 0, 1)
+          tSec > introFlight.vanishStart
+            ? THREE.MathUtils.clamp(
+                (tSec - introFlight.vanishStart) /
+                  (introFlight.duration - introFlight.vanishStart),
+                0,
+                1,
+              )
             : 0;
 
         introCurve.getPointAt(uHead, _guidePos);
@@ -1090,53 +1097,51 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         }
 
         const lungeP =
-          tSec > 3.15 ? THREE.MathUtils.clamp((tSec - 3.15) / 1.15, 0, 1) : 0;
-        const flyEnvelope = Math.sin(uHead * Math.PI);
+          tSec > 3.1 && tSec < 4.25
+            ? THREE.MathUtils.clamp((tSec - 3.1) / 0.75, 0, 1) *
+              (tSec > 4.0 ? THREE.MathUtils.clamp((4.25 - tSec) / 0.25, 0, 1) : 1)
+            : 0;
+        const flyEnvelope = Math.sin(flyP * Math.PI);
         const headSway =
-          Math.sin(elapsed * 7.6) * 0.52 * (1 - lungeP * 0.7) * Math.max(0.25, flyEnvelope);
+          Math.sin(elapsed * 7.6) * 0.48 * (1 - lungeP * 0.68) * Math.max(0.22, flyEnvelope);
         const headBob =
-          Math.cos(elapsed * 5.2) * 0.28 * (1 - lungeP * 0.65) +
-          (emergeP < 1 ? (1 - emergeP) * -0.55 : 0) +
-          vanishP * 2.3;
-        const vanishSwirl =
-          vanishP * Math.sin(vanishP * Math.PI * 4) * (1 - vanishP) * 0.85;
+          Math.cos(elapsed * 5.2) * 0.25 * (1 - lungeP * 0.65) * Math.max(0.25, flyEnvelope);
 
-        _guidePos.addScaledVector(_guidePerp, headSway + vanishSwirl);
+        _guidePos.addScaledVector(_guidePerp, headSway);
         _guidePos.y += headBob;
 
         const jawOpen =
-          tSec < 3.1
+          tSec < 3.05
             ? 0.06 + Math.sin(elapsed * 5.0) * 0.03
-            : vanishP <= 0
-              ? THREE.MathUtils.clamp((tSec - 3.1) / 0.45, 0, 1) * 0.78 +
+            : tSec <= 4.25
+              ? THREE.MathUtils.clamp((tSec - 3.05) / 0.4, 0, 1) * 0.78 +
                 Math.sin(elapsed * 16) * 0.04
-              : THREE.MathUtils.lerp(0.78, 0, vanishP);
+              : THREE.MathUtils.lerp(
+                  0.78,
+                  0.04,
+                  THREE.MathUtils.clamp((tSec - 4.25) / 0.35, 0, 1),
+                );
+
+        const globalScale = Math.max(
+          0.001,
+          emergeP * (1 - vanishP * vanishP),
+        );
 
         const headGroup = guideDragon.userData.head as THREE.Group | undefined;
         if (headGroup) {
           const jawPivot = headGroup.userData.jawPivot as THREE.Group | undefined;
           if (jawPivot) jawPivot.rotation.x = jawOpen;
           headGroup.position.copy(_guidePos);
-          const emergeScale =
-            emergeP < 1 ? Math.max(0.04, emergeP * (1.15 - 0.15 * emergeP)) : 1;
-          const vanishScale = Math.max(0.001, 1 - vanishP);
-          headGroup.scale.setScalar(emergeScale * vanishScale);
+          headGroup.scale.setScalar(globalScale);
 
-          if (vanishP > 0.04) {
-            headGroup.rotation.y += delta * 6.5;
-            headGroup.rotation.x = -0.35;
-          } else if (lungeP > 0.2) {
-            _guideLook.copy(_guidePos).add(_guideTangent);
-            _guideLook.lerp(
-              camera.position,
-              THREE.MathUtils.clamp((lungeP - 0.2) / 0.45, 0, 1),
-            );
+          _guideLook.copy(_guidePos).add(_guideTangent);
+          if (lungeP > 0.05) {
+            _guideLook.lerp(camera.position, lungeP * 0.85);
             headGroup.lookAt(_guideLook);
-            headGroup.rotateZ(Math.sin(elapsed * 7.6) * 0.12 * (1 - lungeP * 0.5));
+            headGroup.rotateZ(Math.sin(elapsed * 7.6) * 0.1 * (1 - lungeP * 0.5));
           } else {
-            _guideLook.copy(_guidePos).add(_guideTangent);
             headGroup.lookAt(_guideLook);
-            headGroup.rotateZ(Math.sin(elapsed * 7.6) * 0.24 * flyEnvelope);
+            headGroup.rotateZ(Math.sin(elapsed * 7.6) * 0.22 * flyEnvelope);
           }
         }
 
@@ -1153,26 +1158,21 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
             _guidePerp.set(1, 0, 0);
           }
 
-          const segEnv = 0.22 + 0.78 * Math.sin(uSeg * Math.PI);
+          const segEnv = 0.25 + 0.75 * Math.sin(uSeg * Math.PI);
           const segSway =
-            Math.sin(elapsed * 7.6 - (sIdx + 1) * 0.44) * 0.56 * segEnv;
+            Math.sin(elapsed * 7.6 - (sIdx + 1) * 0.44) * 0.5 * segEnv;
           const segBob =
-            Math.cos(elapsed * 5.2 - (sIdx + 1) * 0.4) * 0.3 * segEnv;
+            Math.cos(elapsed * 5.2 - (sIdx + 1) * 0.4) * 0.26 * segEnv;
           _guideSegPos.addScaledVector(_guidePerp, segSway);
-          _guideSegPos.y += segBob + vanishP * 2.0;
+          _guideSegPos.y += segBob;
 
-          const segEmerge = THREE.MathUtils.clamp(
-            (tSec - sIdx * 0.018) / 0.24,
-            0,
-            1,
-          );
           const segVanish = THREE.MathUtils.clamp(
-            1 - Math.max(0, vanishP * 1.25 - (segTotal - 1 - sIdx) * 0.018),
+            1 - Math.max(0, vanishP * vanishP * 1.15 - (segTotal - 1 - sIdx) * 0.012),
             0,
             1,
           );
           seg.position.copy(_guideSegPos);
-          seg.scale.setScalar(Math.max(0.001, segEmerge * segVanish));
+          seg.scale.setScalar(Math.max(0.001, emergeP * segVanish));
           _guideSegLook.add(_guideSegPos);
           seg.lookAt(_guideSegLook);
         });

@@ -1038,6 +1038,21 @@ export default function App() {
         onPresetAutoChange={(preset) => setCameraPreset(preset)}
         onBoardIntroComplete={() => {
           setBoardIntroPlaying(false);
+          const audio = boardJingleRef.current;
+          if (audio) {
+            const fadeStep = window.setInterval(() => {
+              if (boardJingleRef.current !== audio || audio.paused) {
+                window.clearInterval(fadeStep);
+                return;
+              }
+              if (audio.volume <= 0.08) {
+                window.clearInterval(fadeStep);
+                stopBoardJingle();
+              } else {
+                audio.volume = Math.max(0, audio.volume - 0.12);
+              }
+            }, 50);
+          }
         }}
         onRollDiceClick={dispatchRollDice}
         onSelectTargetNode={dispatchMoveToTarget}

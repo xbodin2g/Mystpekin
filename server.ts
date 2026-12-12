@@ -397,14 +397,18 @@ Rédige un titre savoureux (comme "Qui a volé le pyjama de l'Empereur ?") et un
         ? raw.hidingDragon
         : 'red';
 
-      const liarIds = Array.isArray(raw.liarIds)
+      const rawLiars = Array.isArray(raw.liarIds)
         ? (raw.liarIds.filter((id: string) =>
             CITIZEN_LOCATIONS.includes(id as LocationId),
           ) as LocationId[])
         : ['palais_jade' as LocationId];
 
+      const uniqueLiars = Array.from(new Set(rawLiars)).slice(0, 2);
+      uniqueLiars.sort(
+        (a, b) => CITIZEN_LOCATIONS.indexOf(a) - CITIZEN_LOCATIONS.indexOf(b),
+      );
       const safeLiars: LocationId[] =
-        liarIds.length > 0 ? liarIds.slice(0, 2) : ['palais_jade'];
+        uniqueLiars.length > 0 ? uniqueLiars : ['palais_jade'];
 
       const notSeen = CITIZEN_LOCATIONS.includes(raw.notSeenLocation)
         ? (raw.notSeenLocation as LocationId)

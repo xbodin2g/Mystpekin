@@ -85,7 +85,7 @@ export default defineConfig(() => {
               options: {
                 cacheName: 'pekin-media-cache',
                 expiration: {
-                  maxEntries: 128,
+                  maxEntries: 256,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
