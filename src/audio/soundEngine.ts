@@ -123,6 +123,44 @@ class SoundEngine {
       osc.stop(now + 1.45);
     });
   }
+
+  public playFireworkBurst() {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Warm deep pop
+    const popOsc = ctx.createOscillator();
+    const popGain = ctx.createGain();
+    popOsc.type = 'sine';
+    popOsc.frequency.setValueAtTime(160 + Math.random() * 60, now);
+    popOsc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    popGain.gain.setValueAtTime(0.09, now);
+    popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    popOsc.connect(popGain).connect(ctx.destination);
+    popOsc.start(now);
+    popOsc.stop(now + 0.2);
+
+    // Filtered crackle shimmer
+    const sampleLen = Math.floor(ctx.sampleRate * 0.28);
+    const buffer = ctx.createBuffer(1, sampleLen, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleLen; i++) {
+      const env = Math.pow(1 - i / sampleLen, 1.8);
+      data[i] = (Math.random() * 2 - 1) * env * (Math.random() > 0.65 ? 1 : 0.3);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2200 + Math.random() * 1400, now);
+    filter.Q.setValueAtTime(1.1, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.065, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    noise.connect(filter).connect(nGain).connect(ctx.destination);
+    noise.start(now);
+  }
 }
 
 export const soundEngine = new SoundEngine();

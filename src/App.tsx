@@ -26,6 +26,7 @@ import { soundEngine } from './audio/soundEngine.ts';
 import { voiceService } from './audio/voiceService.ts';
 import { AccusationModal } from './components/AccusationModal.tsx';
 import { BoxIntroOverlay } from './components/BoxIntroOverlay.tsx';
+import { ChineseFireworksCanvas } from './components/ChineseFireworksCanvas.tsx';
 import { DeductionDrawer } from './components/DeductionDrawer.tsx';
 import { LobbySetup, OnlineLobbyState } from './components/LobbySetup.tsx';
 import { MysteryIllustration } from './components/MysteryIllustration.tsx';
@@ -125,6 +126,9 @@ export default function App() {
   const [memoBubbleOpen, setMemoBubbleOpen] = useState(false);
   const [guideTargetLocationId, setGuideTargetLocationId] = useState<LocationId | null>(null);
   const [guideTrigger, setGuideTrigger] = useState(0);
+  const [boardIntroTrigger, setBoardIntroTrigger] = useState(0);
+  const [boardIntroPlaying, setBoardIntroPlaying] = useState(false);
+  const boardJingleRef = useRef<HTMLAudioElement | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [requestedNotebookTab, setRequestedNotebookTab] = useState<'grid' | 'notes' | 'story'>('grid');
@@ -222,7 +226,13 @@ export default function App() {
               error: null,
             }));
             if (msg.room.gameState) {
-              setGameState(msg.room.gameState);
+              setGameState((prev) => {
+                if (!prev) {
+                  setBoardIntroPlaying(true);
+                  setBoardIntroTrigger((t) => t + 1);
+                }
+                return msg.room.gameState;
+              });
             }
           }
         } catch {
@@ -310,8 +320,43 @@ export default function App() {
     }
   };
 
+  const stopBoardJingle = useCallback(() => {
+    if (boardJingleRef.current) {
+      boardJingleRef.current.pause();
+      boardJingleRef.current.currentTime = 0;
+      boardJingleRef.current = null;
+    }
+  }, []);
+
+  const startBoardEntrance = useCallback(() => {
+    stopBoardJingle();
+    setBoardIntroPlaying(true);
+    setBoardIntroTrigger((t) => t + 1);
+    if (!soundEngine.muted) {
+      try {
+        const audio = new Audio('./assets/aistudio/jingle_b2e2bd3d.mp3');
+        audio.volume = 0.85;
+        boardJingleRef.current = audio;
+        void audio.play().catch(() => {});
+      } catch {
+        // ignore audio decode restrictions
+      }
+    }
+  }, [stopBoardJingle]);
+
+  const skipBoardEntrance = useCallback(() => {
+    stopBoardJingle();
+    setBoardIntroPlaying(false);
+    setBoardIntroTrigger(0);
+  }, [stopBoardJingle]);
+
+  useEffect(() => {
+    return () => {
+      stopBoardJingle();
+    };
+  }, [stopBoardJingle]);
+
   const handleStartLocalGame = () => {
-    soundEngine.playCardFlip();
     const initial = createInitialGameState({
       playMode,
       decryptionMode,
@@ -322,6 +367,7 @@ export default function App() {
     setCameraPreset('orbit');
     setAutoFollowCamera(true);
     setCameraTrigger((t) => t + 1);
+    startBoardEntrance();
   };
 
   const handleCreateOnlineRoom = async (playerName: string, presetId: string) => {
@@ -681,7 +727,9 @@ export default function App() {
       const key = e.key.toLowerCase();
 
       if (e.key === 'Escape') {
-        if (rulesOpen) {
+        if (boardIntroPlaying) {
+          skipBoardEntrance();
+        } else if (rulesOpen) {
           setRulesOpen(false);
         } else if (drawerOpen) {
           setDrawerOpen(false);
@@ -704,8 +752,15 @@ export default function App() {
       if (key === 'm') {
         e.preventDefault();
         soundEngine.muted = !muted;
-        if (!muted) voiceService.stop();
+        if (!muted) {
+          voiceService.stop();
+          stopBoardJingle();
+        }
         setMuted(!muted);
+        return;
+      }
+
+      if (boardIntroPlaying) {
         return;
       }
 
@@ -824,6 +879,9 @@ export default function App() {
   }, [
     showIntro,
     gameState,
+    boardIntroPlaying,
+    skipBoardEntrance,
+    stopBoardJingle,
     rulesOpen,
     drawerOpen,
     confirmDragonAccuseNode,
@@ -898,12 +956,16 @@ export default function App() {
     soundEngine.muted = !muted;
     if (!muted) {
       voiceService.stop();
+      stopBoardJingle();
     }
     setMuted(!muted);
   };
 
   const handleReturnToMenu = () => {
     voiceService.stop();
+    stopBoardJingle();
+    setBoardIntroPlaying(false);
+    setBoardIntroTrigger(0);
     if (gameState.playMode === 'online') {
       leaveOnlineRoom();
     }
@@ -945,6 +1007,11 @@ export default function App() {
   const dragonTargets = reachableTargets.filter((t) => t.kind === 'dragon');
   const exactCount = reachableTargets.filter((t) => t.kind === 'exact').length;
 
+  const humanWinner =
+    gameState.phase === 'GAME_OVER' && gameState.winnerId
+      ? gameState.players.find((p) => p.id === gameState.winnerId && !p.isAI) ?? null
+      : null;
+
   return (
     <div className="relative w-screen h-dvh overflow-hidden bg-[#22110E] select-none">
       {/* FULLSCREEN 3D BOARD CANVAS */}
@@ -956,8 +1023,12 @@ export default function App() {
         lightingMode={lightingMode}
         guideTargetLocationId={guideTargetLocationId}
         guideTrigger={guideTrigger}
-        canLocalInteract={canLocalInteract}
+        boardIntroTrigger={boardIntroTrigger}
+        canLocalInteract={canLocalInteract && !boardIntroPlaying}
         onPresetAutoChange={(preset) => setCameraPreset(preset)}
+        onBoardIntroComplete={() => {
+          setBoardIntroPlaying(false);
+        }}
         onRollDiceClick={dispatchRollDice}
         onSelectTargetNode={dispatchMoveToTarget}
         onSelectAccuseDragon={(dNodeId) => setConfirmDragonAccuseNode(dNodeId)}
@@ -1282,8 +1353,22 @@ export default function App() {
       </div>
       <OfflineIndicator />
 
+      {/* 6-SECOND DRAGON ENTRANCE BANNER (unobstructed center for dragon spiral & lunge) */}
+      {boardIntroPlaying && (
+        <div className="fixed bottom-4 right-4 z-30 flex items-center gap-2 pointer-events-auto">
+          <button
+            type="button"
+            onClick={skipBoardEntrance}
+            className="px-4 py-2 rounded-xl bg-[#2D1611]/92 hover:bg-[#3F1F18] border-2 border-amber-400/60 text-xs font-bold text-[#FFF3D6] shadow-xl cursor-pointer transition-colors"
+          >
+            Passer l’entrée du Dragon
+          </button>
+        </div>
+      )}
+
       {/* UNIFIED COLLAPSIBLE BOTTOM CONTROL DOCK */}
-      <div className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(920px,95vw)] flex flex-col items-center pointer-events-none">
+      {!boardIntroPlaying && (
+        <div className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(920px,95vw)] flex flex-col items-center pointer-events-none">
         <button
           type="button"
           onClick={() => setDockCollapsed((c) => !c)}
@@ -1435,10 +1520,11 @@ export default function App() {
             </div>
           </div>
         )}
-      </div>
+        </div>
+      )}
 
-      {/* PASS-THE-DEVICE PRIVACY SCREEN (Passe-manette local) */}
-      {gameState.phase === 'PASS_DEVICE' && activePlayer && (
+      {/* PASS-THE-DEVICE PRIVACY SCREEN (Passe-manette local, waits for 6s dragon entrance) */}
+      {!boardIntroPlaying && gameState.phase === 'PASS_DEVICE' && activePlayer && (
         <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#1A0B08]/95 p-4 overflow-y-auto pekin-scroll">
           <div className="max-w-md w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-amber-400/55 bg-[#291410] p-6 sm:p-7 text-center space-y-4 my-auto">
             <div
@@ -1751,26 +1837,60 @@ export default function App() {
         </div>
       )}
 
-      {/* GAME OVER SUMMARY MODAL */}
+      {/* GAME OVER SUMMARY MODAL (+ CHINESE FIREWORKS WHEN A HUMAN WINS) */}
       {gameState.phase === 'GAME_OVER' && (
-        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#1A0B08]/92 p-3 sm:p-4 overflow-y-auto pekin-scroll">
-          <div className="max-w-lg w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-amber-400/60 bg-[#291410] p-6 space-y-5 my-auto">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-amber-500/20 border-2 border-amber-400/60 flex items-center justify-center">
-                <Trophy className="w-6 h-6 text-amber-300" />
+        <>
+          {humanWinner && (
+            <ChineseFireworksCanvas
+              primaryColor={humanWinner.colorHex}
+              accentColor={humanWinner.accentHex}
+            />
+          )}
+          <div
+            className={`fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto pekin-scroll ${
+              humanWinner ? 'bg-[#1A0B08]/72' : 'bg-[#1A0B08]/92'
+            }`}
+          >
+            <div className="max-w-lg w-full max-h-[92dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-amber-400/60 bg-[#291410]/96 p-6 space-y-5 my-auto">
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-11 h-11 rounded-xl border-2 flex items-center justify-center shadow-lg shrink-0"
+                  style={
+                    humanWinner
+                      ? {
+                          backgroundColor: `${humanWinner.colorHex}33`,
+                          borderColor: humanWinner.colorHex,
+                        }
+                      : undefined
+                  }
+                >
+                  <Trophy
+                    className="w-6 h-6"
+                    style={humanWinner ? { color: humanWinner.accentHex } : { color: '#FCD34D' }}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-amber-300 flex items-center gap-2">
+                    <span>Fin de l’Enquête</span>
+                    {humanWinner && (
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white border border-white/25"
+                        style={{ backgroundColor: humanWinner.colorHex }}
+                      >
+                        Pousse-pousse vainqueur
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="font-display text-2xl font-bold text-[#FFF3D6]">
+                    {gameState.winnerId
+                      ? `${
+                          gameState.players.find((p) => p.id === gameState.winnerId)
+                            ?.name
+                        } triomphe !`
+                      : 'Tous les détectives ont été éliminés'}
+                  </h2>
+                </div>
               </div>
-              <div>
-                <div className="text-xs font-bold text-amber-300">Fin de l’Enquête</div>
-                <h2 className="font-display text-2xl font-bold text-[#FFF3D6]">
-                  {gameState.winnerId
-                    ? `${
-                        gameState.players.find((p) => p.id === gameState.winnerId)
-                          ?.name
-                      } triomphe !`
-                    : 'Tous les détectives ont été éliminés'}
-                </h2>
-              </div>
-            </div>
 
             <MysteryIllustration mystery={gameState.mystery} className="h-40 w-full" />
 
@@ -1818,8 +1938,9 @@ export default function App() {
                 Choisir une autre énigme
               </button>
             </div>
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

@@ -37,8 +37,10 @@ interface PekingBoardCanvasProps {
   lightingMode: LightingMode;
   guideTargetLocationId: LocationId | null;
   guideTrigger: number;
+  boardIntroTrigger?: number;
   canLocalInteract: boolean;
   onPresetAutoChange?: (preset: CameraPreset) => void;
+  onBoardIntroComplete?: () => void;
   onRollDiceClick: () => void;
   onSelectTargetNode: (nodeId: string) => void;
   onSelectAccuseDragon: (nodeId: string) => void;
@@ -101,8 +103,10 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   lightingMode,
   guideTargetLocationId,
   guideTrigger,
+  boardIntroTrigger = 0,
   canLocalInteract,
   onPresetAutoChange,
+  onBoardIntroComplete,
   onRollDiceClick,
   onSelectTargetNode,
   onSelectAccuseDragon,
@@ -124,9 +128,11 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     locId: guideTargetLocationId,
     seq: guideTrigger,
   });
+  const introRequestRef = useRef<number>(boardIntroTrigger);
 
   const callbacksRef = useRef({
     onPresetAutoChange,
+    onBoardIntroComplete,
     onRollDiceClick,
     onSelectTargetNode,
     onSelectAccuseDragon,
@@ -154,6 +160,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   useEffect(() => {
     callbacksRef.current = {
       onPresetAutoChange,
+      onBoardIntroComplete,
       onRollDiceClick,
       onSelectTargetNode,
       onSelectAccuseDragon,
@@ -163,6 +170,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     };
   }, [
     onPresetAutoChange,
+    onBoardIntroComplete,
     onRollDiceClick,
     onSelectTargetNode,
     onSelectAccuseDragon,
@@ -178,6 +186,10 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   useEffect(() => {
     guideRequestRef.current = { locId: guideTargetLocationId, seq: guideTrigger };
   }, [guideTargetLocationId, guideTrigger]);
+
+  useEffect(() => {
+    introRequestRef.current = boardIntroTrigger;
+  }, [boardIntroTrigger]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -673,6 +685,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     let prevPhase = stateRef.current.phase;
     let preDragonPreset: CameraPreset = 'orbit';
     let lastGuideSeq = guideRequestRef.current.seq;
+    let lastIntroSeq = 0;
 
     let wasDieVisible = true;
     let twilightFactor = lightingModeRef.current === 'twilight' ? 1 : 0;
@@ -681,6 +694,46 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     const initialActiveNode = BOARD_NODES[getActivePlayer(stateRef.current).nodeId];
     let trackedPlayerX = initialActiveNode.x;
     let trackedPlayerZ = initialActiveNode.z;
+
+    // 6-second Board Entrance Dragon state (circling Place Centrale + jaw-wide lunge at screen)
+    const introFlight = {
+      active: false,
+      elapsed: 0,
+      duration: 6.0,
+    };
+
+    const sampleDragonIntroPoint = (tSec: number, out: THREE.Vector3) => {
+      if (tSec <= 3.4) {
+        const p = THREE.MathUtils.clamp(tSec / 3.4, 0, 1);
+        const theta = -Math.PI * 1.4 + p * Math.PI * 3.4;
+        const r = THREE.MathUtils.lerp(5.8, 3.0, p);
+        const waveY = Math.sin(p * Math.PI * 3.2) * 0.55;
+        out.set(
+          Math.sin(theta) * r,
+          0.95 + p * 3.25 + waveY,
+          Math.cos(theta) * r,
+        );
+      } else if (tSec <= 5.25) {
+        const q = THREE.MathUtils.clamp((tSec - 3.4) / 1.85, 0, 1);
+        const eq = Math.pow(q, 1.28);
+        const coilX = Math.sin(q * Math.PI * 1.6) * 1.25 * (1 - q * 0.85);
+        const dipY = Math.sin(q * Math.PI) * -0.55;
+        out.set(
+          coilX,
+          THREE.MathUtils.lerp(4.2, 6.78, eq) + dipY,
+          THREE.MathUtils.lerp(3.0, 12.15, eq),
+        );
+      } else {
+        const v = THREE.MathUtils.clamp((tSec - 5.25) / 0.75, 0, 1);
+        const ev = v * v;
+        out.set(
+          Math.sin(v * Math.PI) * 0.45,
+          THREE.MathUtils.lerp(6.78, 13.8, ev),
+          THREE.MathUtils.lerp(12.15, 16.0, ev),
+        );
+      }
+      return out;
+    };
 
     // Guide Dragon road-following spline flight state
     let guideFlight: {
@@ -766,8 +819,31 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         prevPhase = st.phase;
       }
 
+      // Trigger 6-second Board Entrance Dragon Animation around Place Centrale -> Attack Lunge
+      if (introRequestRef.current > 0 && introRequestRef.current !== lastIntroSeq) {
+        lastIntroSeq = introRequestRef.current;
+        introFlight.active = true;
+        introFlight.elapsed = 0;
+        guideFlight.active = false;
+        guideDragon.position.set(0, 0, 0);
+        guideDragon.rotation.set(0, 0, 0);
+        guideDragon.visible = true;
+        camera.position.set(0, 12.8, 21.5);
+        controls.target.set(0, 1.3, 0);
+      } else if (introRequestRef.current === 0 && introFlight.active) {
+        // Skipped externally
+        introFlight.active = false;
+        guideDragon.visible = false;
+        const headGroup = guideDragon.userData.head as THREE.Group | undefined;
+        const jawPivot = headGroup?.userData.jawPivot as THREE.Group | undefined;
+        if (jawPivot) jawPivot.rotation.x = 0;
+        presetRef.current = { preset: 'orbit', recentering: true };
+        callbacksRef.current.onPresetAutoChange?.('orbit');
+      }
+
       // Trigger Emerald Guide Dragon Flight along Peking roads from active player -> witness in Orbit tracking view
       if (
+        !introFlight.active &&
         guideRequestRef.current.seq !== lastGuideSeq &&
         guideRequestRef.current.locId
       ) {
@@ -983,8 +1059,93 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         });
       }
 
-      // Highlight Guided Dragon path & animate elusive road-following serpentine Emerald Guide Dragon
-      if (guideFlight.active && guideFlight.curve) {
+      // 6-second Board Entrance Dragon Animation (circling Place Centrale -> lunging with wide-open jaw!)
+      if (introFlight.active) {
+        introFlight.elapsed += delta;
+        const tSec = introFlight.elapsed;
+        const emergeP = THREE.MathUtils.clamp(tSec / 0.45, 0, 1);
+        const vanishP =
+          tSec > 5.35 ? THREE.MathUtils.clamp((tSec - 5.35) / 0.65, 0, 1) : 0;
+
+        sampleDragonIntroPoint(tSec, _guidePos);
+        sampleDragonIntroPoint(tSec + 0.05, _guideLook);
+        _guideTangent.subVectors(_guideLook, _guidePos).normalize();
+
+        // Lunge & jaw-opening factors during seconds 3.4 -> 5.35
+        const lungeP =
+          tSec > 3.4 ? THREE.MathUtils.clamp((tSec - 3.4) / 1.85, 0, 1) : 0;
+        const jawOpen =
+          tSec < 3.6
+            ? 0.06 + Math.sin(elapsed * 5) * 0.04
+            : tSec <= 5.3
+              ? THREE.MathUtils.clamp((tSec - 3.6) / 0.65, 0, 1) * 0.72 +
+                Math.sin(elapsed * 18) * 0.04
+              : THREE.MathUtils.lerp(0.72, 0, vanishP);
+
+        const headGroup = guideDragon.userData.head as THREE.Group | undefined;
+        if (headGroup) {
+          headGroup.position.copy(_guidePos);
+          const strikeScale = 1 + lungeP * 0.58;
+          const hScale =
+            Math.max(0.02, emergeP * (1 - vanishP)) * strikeScale;
+          headGroup.scale.setScalar(hScale);
+
+          const jawPivot = headGroup.userData.jawPivot as THREE.Group | undefined;
+          if (jawPivot) {
+            jawPivot.rotation.x = jawOpen;
+          }
+
+          if (lungeP > 0.15) {
+            // Stare directly at the camera screen during the attack lunge
+            _guideLook.copy(_guidePos).add(_guideTangent);
+            _guideLook.lerp(camera.position, THREE.MathUtils.clamp((lungeP - 0.15) / 0.45, 0, 1));
+            headGroup.lookAt(_guideLook);
+            headGroup.rotateZ(Math.sin(elapsed * 9) * 0.09 * (1 - lungeP * 0.6));
+          } else {
+            _guideLook.copy(_guidePos).add(_guideTangent);
+            headGroup.lookAt(_guideLook);
+            headGroup.rotateZ(Math.sin(elapsed * 7.2) * 0.22);
+          }
+        }
+
+        const dragonSegs = guideDragon.userData.bodySegments as THREE.Group[] | undefined;
+        const segTotal = dragonSegs?.length ?? 20;
+        dragonSegs?.forEach((seg, sIdx) => {
+          const tSeg = Math.max(0, tSec - (sIdx + 1) * 0.068);
+          sampleDragonIntroPoint(tSeg, _guideSegPos);
+          sampleDragonIntroPoint(tSeg + 0.04, _guideSegLook);
+
+          const wave = Math.sin(elapsed * 7.4 - sIdx * 0.48) * (0.28 + 0.12 * (1 - lungeP));
+          _guidePerp
+            .set(-(_guideSegLook.z - _guideSegPos.z), 0, _guideSegLook.x - _guideSegPos.x);
+          if (_guidePerp.lengthSq() > 0.0001) {
+            _guidePerp.normalize();
+            _guideSegPos.addScaledVector(_guidePerp, wave);
+          }
+
+          const segEmerge = THREE.MathUtils.clamp((tSec - sIdx * 0.02) / 0.26, 0, 1);
+          const segVanish = THREE.MathUtils.clamp(
+            1 - Math.max(0, vanishP * 1.25 - (segTotal - 1 - sIdx) * 0.018),
+            0,
+            1,
+          );
+          const segStrikeBoost = 1 + lungeP * 0.42 * (1 - sIdx / segTotal);
+          seg.position.copy(_guideSegPos);
+          seg.scale.setScalar(Math.max(0.001, segEmerge * segVanish * segStrikeBoost));
+          seg.lookAt(_guideSegLook);
+        });
+
+        if (tSec >= introFlight.duration) {
+          introFlight.active = false;
+          guideDragon.visible = false;
+          const jawPivot = headGroup?.userData.jawPivot as THREE.Group | undefined;
+          if (jawPivot) jawPivot.rotation.x = 0;
+          presetRef.current = { preset: 'orbit', recentering: true };
+          callbacksRef.current.onPresetAutoChange?.('orbit');
+          callbacksRef.current.onBoardIntroComplete?.();
+        }
+      } else if (guideFlight.active && guideFlight.curve) {
+        // Highlight Guided Dragon path & animate elusive road-following serpentine Emerald Guide Dragon
         guideFlight.elapsed += delta;
         const emergeP = THREE.MathUtils.clamp(
           guideFlight.elapsed / guideFlight.emergeDuration,
@@ -1053,6 +1214,8 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
 
         const headGroup = guideDragon.userData.head as THREE.Group | undefined;
         if (headGroup) {
+          const jawPivot = headGroup.userData.jawPivot as THREE.Group | undefined;
+          if (jawPivot) jawPivot.rotation.x = 0.06;
           headGroup.position.copy(_guidePos);
           const emergeScale =
             emergeP < 1 ? Math.max(0.04, emergeP * (1.15 - 0.15 * emergeP)) : 1;
@@ -1131,10 +1294,11 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       }
 
       const showDieForPhase =
-        st.phase === 'ROLL_DICE' ||
-        st.diceValue === null ||
-        ((st.phase === 'CHOOSING_PATH' || st.phase === 'ARRIVED_LOCATION_CHOICE') &&
-          (dieTumbleTimer > 0 || dieRevealTimer > 0));
+        !(introFlight.active && introFlight.elapsed < 5.35) &&
+        (st.phase === 'ROLL_DICE' ||
+          st.diceValue === null ||
+          ((st.phase === 'CHOOSING_PATH' || st.phase === 'ARRIVED_LOCATION_CHOICE') &&
+            (dieTumbleTimer > 0 || dieRevealTimer > 0)));
 
       let targetDieX = 0;
       let targetDieZ = 0;
@@ -1324,7 +1488,27 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       controls.minPolarAngle = presetRef.current.preset === 'zenith' ? 0.04 : 0.12;
       controls.maxPolarAngle = Math.PI / 2.1;
 
-      if (guideFlight.active) {
+      if (introFlight.active) {
+        const lungeCameraP =
+          introFlight.elapsed > 3.2
+            ? THREE.MathUtils.clamp((introFlight.elapsed - 3.2) / 1.9, 0, 1)
+            : 0;
+        _targetCamPos.set(
+          0,
+          THREE.MathUtils.lerp(12.2, 7.4, lungeCameraP),
+          THREE.MathUtils.lerp(20.5, 15.0, lungeCameraP),
+        );
+        _targetControlsLook.set(
+          0,
+          THREE.MathUtils.lerp(1.6, 5.2, lungeCameraP),
+          THREE.MathUtils.lerp(0, 6.8, lungeCameraP),
+        );
+        const introLerp = 1 - Math.exp(-3.4 * delta);
+        camera.position.lerp(_targetCamPos, introLerp);
+        controls.target.lerp(_targetControlsLook, introLerp);
+        trackedPlayerX = px;
+        trackedPlayerZ = pz;
+      } else if (guideFlight.active) {
         // Track the flying Emerald Dragon in an elevated, wide Orbit view so streets & destination stay clear
         _targetControlsLook.set(_guidePos.x, 1.3, _guidePos.z);
         const gOffX = _guidePos.x > 4 ? -9.5 : _guidePos.x < -4 ? 9.5 : 3.5;

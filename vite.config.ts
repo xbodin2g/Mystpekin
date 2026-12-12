@@ -80,7 +80,7 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
-              urlPattern: /\.(?:jpg|jpeg|webp|png|mp4)$/i,
+              urlPattern: /\.(?:jpg|jpeg|webp|png|mp4|mp3)$/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'pekin-media-cache',

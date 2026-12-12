@@ -1844,21 +1844,27 @@ export function buildGuideDragonMesh(): THREE.Group {
   addInkOutline(noseTip, 1.06);
   headGroup.add(noseTip);
 
-  // Open crimson palate & lower jaw with ivory fangs
+  // Articulated jaw hinge (positive rotation.x swings +Z jaw downward to open wide!)
+  const jawPivot = new THREE.Group();
+  jawPivot.position.set(0, -0.04, 0.02);
+
   const lowerJaw = new THREE.Mesh(
     new THREE.CylinderGeometry(0.11, 0.18, 0.46, 8),
     bellyMat,
   );
-  lowerJaw.rotation.x = Math.PI / 2 + 0.18;
+  lowerJaw.rotation.x = Math.PI / 2 + 0.14;
   lowerJaw.scale.set(1.04, 1, 0.45);
-  lowerJaw.position.set(0, -0.14, 0.24);
+  lowerJaw.position.set(0, -0.1, 0.22);
   addInkOutline(lowerJaw, 1.06);
-  headGroup.add(lowerJaw);
+  jawPivot.add(lowerJaw);
 
   const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.26), crimsonMat);
-  tongue.position.set(0, -0.075, 0.28);
+  tongue.position.set(0, -0.035, 0.26);
   tongue.rotation.x = 0.14;
-  headGroup.add(tongue);
+  jawPivot.add(tongue);
+
+  headGroup.add(jawPivot);
+  headGroup.userData.jawPivot = jawPivot;
 
   [-0.085, 0.085].forEach((fx) => {
     const upperFang = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.09, 5), ivoryMat);
@@ -1867,8 +1873,8 @@ export function buildGuideDragonMesh(): THREE.Group {
     headGroup.add(upperFang);
 
     const lowerFang = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.07, 5), ivoryMat);
-    lowerFang.position.set(fx * 0.85, -0.095, 0.39);
-    headGroup.add(lowerFang);
+    lowerFang.position.set(fx * 0.85, -0.055, 0.37);
+    jawPivot.add(lowerFang);
 
     // Flared imperial nostrils
     const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 7), goldMat);

@@ -16,8 +16,26 @@ const PREFERRED_FRENCH_VOICES = [
   'hortense',
 ];
 
+function getConfiguredTtsEndpoint(): string {
+  const customBase = (
+    (import.meta as unknown as { env?: Record<string, string> }).env
+      ?.VITE_TTS_API_URL ?? ''
+  ).trim();
+  if (!customBase) return './api/tts';
+  return `${customBase.replace(/\/$/, '')}/api/tts`;
+}
+
+function hasCustomTtsEndpoint(): boolean {
+  const customBase = (
+    (import.meta as unknown as { env?: Record<string, string> }).env
+      ?.VITE_TTS_API_URL ?? ''
+  ).trim();
+  return customBase.length > 0;
+}
+
 function isLikelyStaticHost(): boolean {
   if (typeof window === 'undefined') return false;
+  if (hasCustomTtsEndpoint()) return false;
   const host = window.location.hostname.toLowerCase();
   if (
     host.endsWith('github.io') ||
@@ -28,6 +46,11 @@ function isLikelyStaticHost(): boolean {
     return true;
   }
   return false;
+}
+
+function isAndroidDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /android/i.test(navigator.userAgent || '');
 }
 
 function splitFrenchIntoChunks(raw: string, maxLen = 165): string[] {
@@ -84,11 +107,13 @@ class VoiceService {
   private audioCache = new Map<string, string>();
   private currentAudio: HTMLAudioElement | null = null;
   private isSpeakingFlag = false;
+  private noticeMessage: string | null = null;
   private listeners = new Set<() => void>();
   private speakSeq = 0;
   private cachedVoices: SpeechSynthesisVoice[] = [];
   private backendTtsAvailable: boolean | null = null;
   private activeChunkTimer: number | null = null;
+  private startRetryTimer: number | null = null;
   private keepAliveUtterance: SpeechSynthesisUtterance | null = null;
 
   constructor() {
@@ -149,16 +174,33 @@ class VoiceService {
     return this.isSpeakingFlag;
   }
 
-  private clearChunkTimer() {
-    if (this.activeChunkTimer !== null && typeof window !== 'undefined') {
-      window.clearTimeout(this.activeChunkTimer);
-      this.activeChunkTimer = null;
+  public get notice(): string | null {
+    return this.noticeMessage;
+  }
+
+  private setNotice(msg: string | null) {
+    if (this.noticeMessage !== msg) {
+      this.noticeMessage = msg;
+      this.notify();
     }
   }
 
-  public stop() {
+  private clearTimers() {
+    if (typeof window === 'undefined') return;
+    if (this.activeChunkTimer !== null) {
+      window.clearTimeout(this.activeChunkTimer);
+      this.activeChunkTimer = null;
+    }
+    if (this.startRetryTimer !== null) {
+      window.clearTimeout(this.startRetryTimer);
+      this.startRetryTimer = null;
+    }
+  }
+
+  public stop(): boolean {
+    let wasCancelled = false;
     this.speakSeq += 1;
-    this.clearChunkTimer();
+    this.clearTimers();
     this.keepAliveUtterance = null;
     if (this.currentAudio) {
       this.currentAudio.pause();
@@ -169,6 +211,7 @@ class VoiceService {
       try {
         if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
           window.speechSynthesis.cancel();
+          wasCancelled = true;
         }
       } catch {
         // ignore
@@ -178,14 +221,22 @@ class VoiceService {
       this.isSpeakingFlag = false;
       this.notify();
     }
+    return wasCancelled;
   }
 
   private pickFrenchVoice(voiceRole: VoiceRole): SpeechSynthesisVoice | null {
     const voices = this.refreshVoices();
     if (!voices.length) return null;
 
-    const frVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('fr'));
+    const frVoices = voices.filter((v) =>
+      v.lang.toLowerCase().replace(/_/g, '-').startsWith('fr'),
+    );
     if (!frVoices.length) return null;
+
+    // On Android/PWA, prefer local offline-ready voices first to avoid silent network-voice errors
+    const android = isAndroidDevice();
+    const localFr = frVoices.filter((v) => v.localService);
+    const pool = android && localFr.length > 0 ? localFr : frVoices;
 
     const prefersFemale =
       voiceRole === 'palais_jade' ||
@@ -195,13 +246,13 @@ class VoiceService {
       voiceRole === 'marche' || voiceRole === 'port' || voiceRole === 'temple';
 
     if (prefersMale) {
-      const male = frVoices.find((v) =>
+      const male = pool.find((v) =>
         /henri|thomas|paul|nicolas|alain|claude|daniel|male/i.test(v.name),
       );
       if (male) return male;
     }
     if (prefersFemale) {
-      const female = frVoices.find((v) =>
+      const female = pool.find((v) =>
         /denise|amélie|amelie|audrey|aurélie|aurelie|julie|hortense|celine|céline|female/i.test(
           v.name,
         ),
@@ -210,14 +261,14 @@ class VoiceService {
     }
 
     for (const pref of PREFERRED_FRENCH_VOICES) {
-      const found = frVoices.find((v) => v.name.toLowerCase().includes(pref));
+      const found = pool.find((v) => v.name.toLowerCase().includes(pref));
       if (found) return found;
     }
 
     return (
-      frVoices.find((v) => v.lang.toLowerCase() === 'fr-fr') ||
-      frVoices.find((v) => v.default) ||
-      frVoices[0]
+      pool.find((v) => v.lang.toLowerCase().replace(/_/g, '-') === 'fr-fr') ||
+      pool.find((v) => v.default) ||
+      pool[0]
     );
   }
 
@@ -225,11 +276,14 @@ class VoiceService {
     text: string,
     voiceRole: VoiceRole,
     seq: number,
+    needsCancelDelay = false,
   ): Promise<void> {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       if (this.speakSeq === seq) {
         this.isSpeakingFlag = false;
-        this.notify();
+        this.setNotice(
+          'Synthèse vocale non prise en charge sur ce navigateur.',
+        );
       }
       return Promise.resolve();
     }
@@ -245,11 +299,19 @@ class VoiceService {
     }
 
     const frVoice = this.pickFrenchVoice(voiceRole);
-    const rate = voiceRole === 'temple' ? 0.92 : voiceRole === 'marche' ? 0.96 : 1.02;
-    const pitch =
-      voiceRole === 'palais_jade' ||
-      voiceRole === 'salon_beaute' ||
-      voiceRole === 'bijouterie'
+    const android = isAndroidDevice();
+    const rate = android
+      ? 1.0
+      : voiceRole === 'temple'
+        ? 0.92
+        : voiceRole === 'marche'
+          ? 0.96
+          : 1.02;
+    const pitch = android
+      ? 1.0
+      : voiceRole === 'palais_jade' ||
+          voiceRole === 'salon_beaute' ||
+          voiceRole === 'bijouterie'
         ? 1.12
         : voiceRole === 'marche' || voiceRole === 'port' || voiceRole === 'temple'
           ? 0.88
@@ -257,68 +319,148 @@ class VoiceService {
 
     return new Promise<void>((resolve) => {
       let chunkIndex = 0;
+      let retriedPlainVoice = false;
+      let anyAudioStarted = false;
 
-      const finish = () => {
-        this.clearChunkTimer();
+      const finish = (errorNotice?: string) => {
+        this.clearTimers();
         this.keepAliveUtterance = null;
         if (this.speakSeq === seq) {
           this.isSpeakingFlag = false;
+          if (errorNotice) {
+            this.noticeMessage = errorNotice;
+          }
           this.notify();
         }
         resolve();
       };
 
-      const speakNextChunk = () => {
-        if (this.speakSeq !== seq || chunkIndex >= chunks.length) {
+      const speakChunk = (chunkText: string, usePlainFallback: boolean) => {
+        if (this.speakSeq !== seq) {
           finish();
           return;
         }
 
-        const chunkText = chunks[chunkIndex];
-        chunkIndex += 1;
-
         try {
           const utter = new SpeechSynthesisUtterance(chunkText);
-          utter.lang = frVoice?.lang || 'fr-FR';
-          utter.rate = rate;
-          utter.pitch = pitch;
+          utter.lang = usePlainFallback ? 'fr-FR' : frVoice?.lang?.replace(/_/g, '-') || 'fr-FR';
+          utter.rate = usePlainFallback ? 1.0 : rate;
+          utter.pitch = usePlainFallback ? 1.0 : pitch;
           utter.volume = 1;
-          if (frVoice) utter.voice = frVoice;
+          if (!usePlainFallback && frVoice) {
+            utter.voice = frVoice;
+          }
 
-          // Keep strong reference to avoid Chromium GC dropping mid-utterance callbacks
           this.keepAliveUtterance = utter;
 
           let settled = false;
-          const onDone = () => {
+          let started = false;
+
+          const proceedNext = () => {
             if (settled) return;
             settled = true;
-            this.clearChunkTimer();
+            this.clearTimers();
             if (this.speakSeq !== seq) {
               finish();
               return;
             }
-            speakNextChunk();
+            if (chunkIndex >= chunks.length) {
+              finish();
+            } else {
+              const nextText = chunks[chunkIndex];
+              chunkIndex += 1;
+              speakChunk(nextText, usePlainFallback);
+            }
           };
 
-          utter.onend = onDone;
-          utter.onerror = onDone;
+          utter.onstart = () => {
+            started = true;
+            anyAudioStarted = true;
+            this.setNotice(null);
+          };
 
-          // Safety timer if a browser drops onend silently
-          const timeoutMs = Math.max(5500, chunkText.length * 110);
-          this.clearChunkTimer();
-          this.activeChunkTimer = window.setTimeout(onDone, timeoutMs);
+          utter.onend = () => {
+            anyAudioStarted = true;
+            proceedNext();
+          };
+
+          utter.onerror = (ev) => {
+            if (settled) return;
+            settled = true;
+            this.clearTimers();
+            if (this.speakSeq !== seq) {
+              finish();
+              return;
+            }
+            const errCode = (ev as SpeechSynthesisErrorEvent | undefined)?.error || '';
+            // If canceled externally by user stop(), exit silently
+            if (errCode === 'canceled' || errCode === 'interrupted') {
+              finish();
+              return;
+            }
+            // Retry once on Android/mobile without explicit voice/pitch if first attempt failed
+            if (!usePlainFallback && !retriedPlainVoice) {
+              retriedPlainVoice = true;
+              speakChunk(chunkText, true);
+              return;
+            }
+            if (!anyAudioStarted) {
+              soundEngine.playStepTick();
+              finish(
+                android
+                  ? 'Voix Android bloquée par le mode PWA ou sans pack vocal français (vérifiez Paramètres > Synthèse vocale Google ou ouvrez dans Chrome).'
+                  : 'Synthèse vocale indisponible sur ce navigateur.',
+              );
+              return;
+            }
+            proceedNext();
+          };
+
+          // Safety timer if a browser stalls without emitting onend/onerror
+          const timeoutMs = Math.max(6000, chunkText.length * 115);
+          this.clearTimers();
+          this.activeChunkTimer = window.setTimeout(() => {
+            if (!started && !anyAudioStarted && !retriedPlainVoice && !usePlainFallback) {
+              settled = true;
+              retriedPlainVoice = true;
+              speakChunk(chunkText, true);
+            } else if (!started && !anyAudioStarted) {
+              finish(
+                android
+                  ? 'La synthèse vocale Android n’a pas répondu (ouvrez le jeu dans Chrome ou activez Google TTS).'
+                  : 'La synthèse vocale n’a pas démarré sur ce navigateur.',
+              );
+            } else {
+              proceedNext();
+            }
+          }, timeoutMs);
 
           if (window.speechSynthesis.paused) {
             window.speechSynthesis.resume();
           }
           window.speechSynthesis.speak(utter);
         } catch {
-          finish();
+          finish(
+            android
+              ? 'Synthèse vocale indisponible dans cette application Android.'
+              : 'Synthèse vocale indisponible sur ce navigateur.',
+          );
         }
       };
 
-      // Invoke immediately inside synchronous stack so browser preserves user gesture
-      speakNextChunk();
+      const startFirstChunk = () => {
+        const firstText = chunks[0];
+        chunkIndex = 1;
+        speakChunk(firstText, false);
+      };
+
+      // Android Chromium silently drops speak() in the same tick as cancel();
+      // only yield 65ms when cancel() actually ran, otherwise stay 100% synchronous!
+      if (needsCancelDelay && android) {
+        this.startRetryTimer = window.setTimeout(startFirstChunk, 65);
+      } else {
+        startFirstChunk();
+      }
     });
   }
 
@@ -330,8 +472,9 @@ class VoiceService {
     if (!text.trim()) return Promise.resolve();
     if (soundEngine.muted && !force) return Promise.resolve();
 
-    this.stop();
+    const wasCancelled = this.stop();
     const seq = this.speakSeq;
+    this.noticeMessage = null;
     this.isSpeakingFlag = true;
     this.notify();
 
@@ -341,10 +484,10 @@ class VoiceService {
       return this.playAudioUrl(cachedUrl, seq);
     }
 
-    // On GitHub Pages / static hosts (or once backend TTS is known unavailable),
-    // invoke Web Speech API synchronously inside the click gesture so browsers allow audio.
+    // On GitHub Pages / static hosts (unless VITE_TTS_API_URL is configured),
+    // invoke Web Speech API inside the click gesture so browsers allow audio.
     if (isLikelyStaticHost() || this.backendTtsAvailable === false) {
-      return this.speakViaWebSpeechSync(text, voiceRole, seq);
+      return this.speakViaWebSpeechSync(text, voiceRole, seq, wasCancelled);
     }
 
     return this.tryBackendThenFallback(text, voiceRole, cacheKey, seq);
@@ -381,7 +524,8 @@ class VoiceService {
   ): Promise<void> {
     let audioUrl: string | undefined;
     try {
-      const resp = await fetch('./api/tts', {
+      const endpoint = getConfiguredTtsEndpoint();
+      const resp = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, voiceRole }),
@@ -421,7 +565,7 @@ class VoiceService {
       return;
     }
 
-    await this.speakViaWebSpeechSync(text, voiceRole, seq);
+    await this.speakViaWebSpeechSync(text, voiceRole, seq, false);
   }
 }
 

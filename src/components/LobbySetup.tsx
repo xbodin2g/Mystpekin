@@ -100,13 +100,17 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
   const [onlinePresetId, setOnlinePresetId] = useState(DETECTIVE_PRESETS[0].id);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isNarrating, setIsNarrating] = useState(voiceService.speaking);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(voiceService.notice);
   const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
 
   // Garde le code du Salon en ligne intact tout en le masquant du menu principal
   const showOnlineSalonUi = false;
 
   React.useEffect(() => {
-    return voiceService.subscribe(() => setIsNarrating(voiceService.speaking));
+    return voiceService.subscribe(() => {
+      setIsNarrating(voiceService.speaking);
+      setVoiceNotice(voiceService.notice);
+    });
   }, []);
 
   const syncPlayModeFromRoster = (nextPlayers: PlayerSetupConfig[]) => {
@@ -535,6 +539,11 @@ export const LobbySetup: React.FC<LobbySetupProps> = ({
                       </>
                     )}
                   </button>
+                  {voiceNotice && (
+                    <p className="text-[11px] font-semibold text-[#9A3412] leading-snug">
+                      {voiceNotice}
+                    </p>
+                  )}
                 </div>
                 {selectedMystery.storyHint && (
                   <div className="text-xs font-bold text-[#0F766E] pt-2 border-t border-[#8C4A1C]/25">

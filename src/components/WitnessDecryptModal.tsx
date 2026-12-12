@@ -102,6 +102,7 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
   const [decoded, setDecoded] = useState(false);
   const [autoApply, setAutoApply] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(voiceService.speaking);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(voiceService.notice);
   const onDecodedChangeRef = useRef(onDecodedChange);
   onDecodedChangeRef.current = onDecodedChange;
 
@@ -116,7 +117,10 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
   }, [witnessId]);
 
   useEffect(() => {
-    const unsub = voiceService.subscribe(() => setIsSpeaking(voiceService.speaking));
+    const unsub = voiceService.subscribe(() => {
+      setIsSpeaking(voiceService.speaking);
+      setVoiceNotice(voiceService.notice);
+    });
     return () => {
       unsub();
       voiceService.stop();
@@ -360,6 +364,11 @@ export const WitnessDecryptModal: React.FC<WitnessDecryptModalProps> = ({
                   <p className="font-display text-lg sm:text-xl font-bold text-[#3A1810]">
                     « {clue.rawStatement} »
                   </p>
+                  {voiceNotice && (
+                    <p className="text-[11px] font-semibold text-[#9A3412] leading-snug">
+                      {voiceNotice}
+                    </p>
+                  )}
                 </div>
               </div>
             ) : (
