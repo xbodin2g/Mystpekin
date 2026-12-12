@@ -73,7 +73,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['assets/aistudio/**', 'src/assets/**'],
+          globIgnores: ['assets/aistudio/**', 'assets/voices/**', 'src/assets/**'],
           navigateFallback: 'index.html',
           skipWaiting: true,
           clientsClaim: true,
@@ -85,7 +85,7 @@ export default defineConfig(() => {
               options: {
                 cacheName: 'pekin-media-cache',
                 expiration: {
-                  maxEntries: 64,
+                  maxEntries: 128,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {

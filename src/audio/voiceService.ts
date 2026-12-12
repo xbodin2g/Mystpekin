@@ -1,7 +1,14 @@
 import { soundEngine } from './soundEngine.ts';
 import { LocationId } from '../game/types.ts';
+import voiceManifest from '../assets/voiceManifest.json';
 
 export type VoiceRole = LocationId | 'narrator';
+
+const STATIC_VOICE_MANIFEST = voiceManifest as Record<string, string>;
+
+function normalizeVoiceText(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim();
+}
 
 const PREFERRED_FRENCH_VOICES = [
   'google français',
@@ -106,6 +113,7 @@ function splitFrenchIntoChunks(raw: string, maxLen = 165): string[] {
 class VoiceService {
   private audioCache = new Map<string, string>();
   private currentAudio: HTMLAudioElement | null = null;
+  private cancelAudioWait: (() => void) | null = null;
   private isSpeakingFlag = false;
   private noticeMessage: string | null = null;
   private listeners = new Set<() => void>();
@@ -203,9 +211,17 @@ class VoiceService {
     this.clearTimers();
     this.keepAliveUtterance = null;
     if (this.currentAudio) {
+      this.currentAudio.onended = null;
+      this.currentAudio.onerror = null;
       this.currentAudio.pause();
       this.currentAudio.currentTime = 0;
       this.currentAudio = null;
+      wasCancelled = true;
+    }
+    if (this.cancelAudioWait) {
+      const resolvePending = this.cancelAudioWait;
+      this.cancelAudioWait = null;
+      resolvePending();
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -469,7 +485,8 @@ class VoiceService {
     voiceRole: VoiceRole = 'narrator',
     force = false,
   ): Promise<void> {
-    if (!text.trim()) return Promise.resolve();
+    const normalized = normalizeVoiceText(text);
+    if (!normalized) return Promise.resolve();
     if (soundEngine.muted && !force) return Promise.resolve();
 
     const wasCancelled = this.stop();
@@ -478,14 +495,22 @@ class VoiceService {
     this.isSpeakingFlag = true;
     this.notify();
 
-    const cacheKey = `${voiceRole}:${text}`;
-    const cachedUrl = this.audioCache.get(cacheKey);
-    if (cachedUrl) {
-      return this.playAudioUrl(cachedUrl, seq);
+    // 1. Pre-generated expressive Gemini neural voices (works on Android PWA, GitHub Pages & PC offline!)
+    const staticFile = STATIC_VOICE_MANIFEST[`${voiceRole}::${normalized}`];
+    if (staticFile) {
+      const staticUrl = `./assets/voices/${staticFile}`;
+      return this.playStaticOrFallback(staticUrl, text, voiceRole, seq, wasCancelled);
     }
 
-    // On GitHub Pages / static hosts (unless VITE_TTS_API_URL is configured),
-    // invoke Web Speech API inside the click gesture so browsers allow audio.
+    // 2. Runtime audio cache (for custom AI-generated mysteries)
+    const cacheKey = `${voiceRole}:${normalized}`;
+    const cachedUrl = this.audioCache.get(cacheKey);
+    if (cachedUrl) {
+      return this.playAudioUrl(cachedUrl, seq).then(() => undefined);
+    }
+
+    // 3. On GitHub Pages / static hosts (unless VITE_TTS_API_URL is configured),
+    // invoke Web Speech API inside the click gesture for custom mysteries.
     if (isLikelyStaticHost() || this.backendTtsAvailable === false) {
       return this.speakViaWebSpeechSync(text, voiceRole, seq, wasCancelled);
     }
@@ -493,27 +518,72 @@ class VoiceService {
     return this.tryBackendThenFallback(text, voiceRole, cacheKey, seq);
   }
 
-  private async playAudioUrl(audioUrl: string, seq: number): Promise<void> {
-    if (this.speakSeq !== seq) return;
+  private async playStaticOrFallback(
+    staticUrl: string,
+    text: string,
+    voiceRole: VoiceRole,
+    seq: number,
+    wasCancelled: boolean,
+  ): Promise<void> {
+    const ok = await this.playAudioUrl(staticUrl, seq, false);
+    if (ok || this.speakSeq !== seq) {
+      if (this.speakSeq === seq) {
+        this.isSpeakingFlag = false;
+        this.notify();
+      }
+      return;
+    }
+    // If static clip failed (e.g. offline & not yet cached), fall back gracefully
+    await this.speakViaWebSpeechSync(text, voiceRole, seq, wasCancelled);
+  }
+
+  private async playAudioUrl(
+    audioUrl: string,
+    seq: number,
+    clearSpeakingOnEnd = true,
+  ): Promise<boolean> {
+    if (this.speakSeq !== seq) return false;
+    let playedOk = true;
     try {
       const audio = new Audio(audioUrl);
+      audio.preload = 'auto';
       this.currentAudio = audio;
-      await new Promise<void>((resolve) => {
-        audio.onended = () => resolve();
-        audio.onerror = () => resolve();
-        audio.play().catch(() => resolve());
+      playedOk = await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const done = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          this.cancelAudioWait = null;
+          resolve(ok);
+        };
+        this.cancelAudioWait = () => done(true);
+        audio.onended = () => done(true);
+        audio.onerror = () => done(false);
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((err) => {
+            if (err && typeof err === 'object' && 'name' in err && err.name === 'NotAllowedError') {
+              this.setNotice('Appuyez sur le bouton audio pour lancer la voix.');
+              done(true);
+            } else {
+              done(false);
+            }
+          });
+        }
       });
       if (this.currentAudio === audio) {
         this.currentAudio = null;
       }
     } catch {
       this.currentAudio = null;
+      playedOk = false;
     } finally {
-      if (this.speakSeq === seq) {
+      if (clearSpeakingOnEnd && this.speakSeq === seq) {
         this.isSpeakingFlag = false;
         this.notify();
       }
     }
+    return playedOk;
   }
 
   private async tryBackendThenFallback(

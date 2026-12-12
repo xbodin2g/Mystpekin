@@ -38,6 +38,7 @@ interface PekingBoardCanvasProps {
   guideTargetLocationId: LocationId | null;
   guideTrigger: number;
   boardIntroTrigger?: number;
+  getBoardIntroAudioTime?: () => number | null;
   canLocalInteract: boolean;
   onPresetAutoChange?: (preset: CameraPreset) => void;
   onBoardIntroComplete?: () => void;
@@ -104,6 +105,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   guideTargetLocationId,
   guideTrigger,
   boardIntroTrigger = 0,
+  getBoardIntroAudioTime,
   canLocalInteract,
   onPresetAutoChange,
   onBoardIntroComplete,
@@ -131,6 +133,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
   const introRequestRef = useRef<number>(boardIntroTrigger);
 
   const callbacksRef = useRef({
+    getBoardIntroAudioTime,
     onPresetAutoChange,
     onBoardIntroComplete,
     onRollDiceClick,
@@ -159,6 +162,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
 
   useEffect(() => {
     callbacksRef.current = {
+      getBoardIntroAudioTime,
       onPresetAutoChange,
       onBoardIntroComplete,
       onRollDiceClick,
@@ -169,6 +173,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       onSelectDragonToMove,
     };
   }, [
+    getBoardIntroAudioTime,
     onPresetAutoChange,
     onBoardIntroComplete,
     onRollDiceClick,
@@ -695,44 +700,36 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
     let trackedPlayerX = initialActiveNode.x;
     let trackedPlayerZ = initialActiveNode.z;
 
-    // 6-second Board Entrance Dragon state (circling Place Centrale + jaw-wide lunge at screen)
+    // Jingle-synced Board Entrance Dragon state:
+    // Uses the exact same CatmullRomCurve3 arc-length spline & sculpted proportions as guideFlight,
+    // circling Place Centrale then lunging toward the camera on the 3.35s crescendo and vanishing on the 4.80s last note.
+    const introCurve = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(0.0, 1.05, -4.8),
+        new THREE.Vector3(4.5, 1.65, -2.6),
+        new THREE.Vector3(5.0, 2.2, 2.2),
+        new THREE.Vector3(1.4, 2.7, 4.8),
+        new THREE.Vector3(-3.8, 3.1, 3.2),
+        new THREE.Vector3(-4.6, 3.4, -1.6),
+        new THREE.Vector3(-1.6, 3.7, -4.3),
+        new THREE.Vector3(3.0, 4.05, -2.0),
+        new THREE.Vector3(2.8, 4.35, 2.6),
+        new THREE.Vector3(0.6, 4.95, 7.0),
+        new THREE.Vector3(0.0, 5.75, 11.0),
+        new THREE.Vector3(0.15, 6.45, 11.7),
+      ],
+      false,
+      'catmullrom',
+      0.45,
+    );
+    const introSegStepU = Math.min(0.022, 0.46 / Math.max(12, introCurve.getLength()));
     const introFlight = {
       active: false,
       elapsed: 0,
-      duration: 6.0,
-    };
-
-    const sampleDragonIntroPoint = (tSec: number, out: THREE.Vector3) => {
-      if (tSec <= 3.4) {
-        const p = THREE.MathUtils.clamp(tSec / 3.4, 0, 1);
-        const theta = -Math.PI * 1.4 + p * Math.PI * 3.4;
-        const r = THREE.MathUtils.lerp(5.8, 3.0, p);
-        const waveY = Math.sin(p * Math.PI * 3.2) * 0.55;
-        out.set(
-          Math.sin(theta) * r,
-          0.95 + p * 3.25 + waveY,
-          Math.cos(theta) * r,
-        );
-      } else if (tSec <= 5.25) {
-        const q = THREE.MathUtils.clamp((tSec - 3.4) / 1.85, 0, 1);
-        const eq = Math.pow(q, 1.28);
-        const coilX = Math.sin(q * Math.PI * 1.6) * 1.25 * (1 - q * 0.85);
-        const dipY = Math.sin(q * Math.PI) * -0.55;
-        out.set(
-          coilX,
-          THREE.MathUtils.lerp(4.2, 6.78, eq) + dipY,
-          THREE.MathUtils.lerp(3.0, 12.15, eq),
-        );
-      } else {
-        const v = THREE.MathUtils.clamp((tSec - 5.25) / 0.75, 0, 1);
-        const ev = v * v;
-        out.set(
-          Math.sin(v * Math.PI) * 0.45,
-          THREE.MathUtils.lerp(6.78, 13.8, ev),
-          THREE.MathUtils.lerp(12.15, 16.0, ev),
-        );
-      }
-      return out;
+      emergeDuration: 0.36,
+      flyDuration: 3.94,
+      vanishDuration: 0.5,
+      duration: 4.8,
     };
 
     // Guide Dragon road-following spline flight state
@@ -1059,79 +1056,124 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         });
       }
 
-      // 6-second Board Entrance Dragon Animation (circling Place Centrale -> lunging with wide-open jaw!)
+      // Jingle-synced Board Entrance Dragon Animation (same spline aesthetic as guide dragon, finishing on the last note at 4.80s)
       if (introFlight.active) {
-        introFlight.elapsed += delta;
+        const audioTime = callbacksRef.current.getBoardIntroAudioTime?.() ?? null;
+        if (audioTime !== null && audioTime >= 0) {
+          introFlight.elapsed = Math.max(introFlight.elapsed + delta * 0.25, audioTime);
+        } else {
+          introFlight.elapsed += delta;
+        }
+
         const tSec = introFlight.elapsed;
-        const emergeP = THREE.MathUtils.clamp(tSec / 0.45, 0, 1);
+        const emergeP = THREE.MathUtils.clamp(tSec / introFlight.emergeDuration, 0, 1);
+        const flyRaw =
+          (tSec - introFlight.emergeDuration) / introFlight.flyDuration;
+        const flyP = THREE.MathUtils.clamp(flyRaw, 0, 1);
+        const uHead =
+          flyP < 0.5
+            ? 2 * flyP * flyP
+            : 1 - Math.pow(-2 * flyP + 2, 2) / 2;
+        const vanishStart = introFlight.emergeDuration + introFlight.flyDuration;
         const vanishP =
-          tSec > 5.35 ? THREE.MathUtils.clamp((tSec - 5.35) / 0.65, 0, 1) : 0;
+          tSec > vanishStart
+            ? THREE.MathUtils.clamp((tSec - vanishStart) / introFlight.vanishDuration, 0, 1)
+            : 0;
 
-        sampleDragonIntroPoint(tSec, _guidePos);
-        sampleDragonIntroPoint(tSec + 0.05, _guideLook);
-        _guideTangent.subVectors(_guideLook, _guidePos).normalize();
+        introCurve.getPointAt(uHead, _guidePos);
+        introCurve.getTangentAt(uHead, _guideTangent);
+        _guidePerp.set(-_guideTangent.z, 0, _guideTangent.x);
+        if (_guidePerp.lengthSq() > 0.0001) {
+          _guidePerp.normalize();
+        } else {
+          _guidePerp.set(1, 0, 0);
+        }
 
-        // Lunge & jaw-opening factors during seconds 3.4 -> 5.35
         const lungeP =
-          tSec > 3.4 ? THREE.MathUtils.clamp((tSec - 3.4) / 1.85, 0, 1) : 0;
+          tSec > 3.15 ? THREE.MathUtils.clamp((tSec - 3.15) / 1.15, 0, 1) : 0;
+        const flyEnvelope = Math.sin(uHead * Math.PI);
+        const headSway =
+          Math.sin(elapsed * 7.6) * 0.52 * (1 - lungeP * 0.7) * Math.max(0.25, flyEnvelope);
+        const headBob =
+          Math.cos(elapsed * 5.2) * 0.28 * (1 - lungeP * 0.65) +
+          (emergeP < 1 ? (1 - emergeP) * -0.55 : 0) +
+          vanishP * 2.3;
+        const vanishSwirl =
+          vanishP * Math.sin(vanishP * Math.PI * 4) * (1 - vanishP) * 0.85;
+
+        _guidePos.addScaledVector(_guidePerp, headSway + vanishSwirl);
+        _guidePos.y += headBob;
+
         const jawOpen =
-          tSec < 3.6
-            ? 0.06 + Math.sin(elapsed * 5) * 0.04
-            : tSec <= 5.3
-              ? THREE.MathUtils.clamp((tSec - 3.6) / 0.65, 0, 1) * 0.72 +
-                Math.sin(elapsed * 18) * 0.04
-              : THREE.MathUtils.lerp(0.72, 0, vanishP);
+          tSec < 3.1
+            ? 0.06 + Math.sin(elapsed * 5.0) * 0.03
+            : vanishP <= 0
+              ? THREE.MathUtils.clamp((tSec - 3.1) / 0.45, 0, 1) * 0.78 +
+                Math.sin(elapsed * 16) * 0.04
+              : THREE.MathUtils.lerp(0.78, 0, vanishP);
 
         const headGroup = guideDragon.userData.head as THREE.Group | undefined;
         if (headGroup) {
-          headGroup.position.copy(_guidePos);
-          const strikeScale = 1 + lungeP * 0.58;
-          const hScale =
-            Math.max(0.02, emergeP * (1 - vanishP)) * strikeScale;
-          headGroup.scale.setScalar(hScale);
-
           const jawPivot = headGroup.userData.jawPivot as THREE.Group | undefined;
-          if (jawPivot) {
-            jawPivot.rotation.x = jawOpen;
-          }
+          if (jawPivot) jawPivot.rotation.x = jawOpen;
+          headGroup.position.copy(_guidePos);
+          const emergeScale =
+            emergeP < 1 ? Math.max(0.04, emergeP * (1.15 - 0.15 * emergeP)) : 1;
+          const vanishScale = Math.max(0.001, 1 - vanishP);
+          headGroup.scale.setScalar(emergeScale * vanishScale);
 
-          if (lungeP > 0.15) {
-            // Stare directly at the camera screen during the attack lunge
+          if (vanishP > 0.04) {
+            headGroup.rotation.y += delta * 6.5;
+            headGroup.rotation.x = -0.35;
+          } else if (lungeP > 0.2) {
             _guideLook.copy(_guidePos).add(_guideTangent);
-            _guideLook.lerp(camera.position, THREE.MathUtils.clamp((lungeP - 0.15) / 0.45, 0, 1));
+            _guideLook.lerp(
+              camera.position,
+              THREE.MathUtils.clamp((lungeP - 0.2) / 0.45, 0, 1),
+            );
             headGroup.lookAt(_guideLook);
-            headGroup.rotateZ(Math.sin(elapsed * 9) * 0.09 * (1 - lungeP * 0.6));
+            headGroup.rotateZ(Math.sin(elapsed * 7.6) * 0.12 * (1 - lungeP * 0.5));
           } else {
             _guideLook.copy(_guidePos).add(_guideTangent);
             headGroup.lookAt(_guideLook);
-            headGroup.rotateZ(Math.sin(elapsed * 7.2) * 0.22);
+            headGroup.rotateZ(Math.sin(elapsed * 7.6) * 0.24 * flyEnvelope);
           }
         }
 
         const dragonSegs = guideDragon.userData.bodySegments as THREE.Group[] | undefined;
         const segTotal = dragonSegs?.length ?? 20;
         dragonSegs?.forEach((seg, sIdx) => {
-          const tSeg = Math.max(0, tSec - (sIdx + 1) * 0.068);
-          sampleDragonIntroPoint(tSeg, _guideSegPos);
-          sampleDragonIntroPoint(tSeg + 0.04, _guideSegLook);
-
-          const wave = Math.sin(elapsed * 7.4 - sIdx * 0.48) * (0.28 + 0.12 * (1 - lungeP));
-          _guidePerp
-            .set(-(_guideSegLook.z - _guideSegPos.z), 0, _guideSegLook.x - _guideSegPos.x);
+          const uSeg = Math.max(0, uHead - (sIdx + 1) * introSegStepU);
+          introCurve.getPointAt(uSeg, _guideSegPos);
+          introCurve.getTangentAt(uSeg, _guideSegLook);
+          _guidePerp.set(-_guideSegLook.z, 0, _guideSegLook.x);
           if (_guidePerp.lengthSq() > 0.0001) {
             _guidePerp.normalize();
-            _guideSegPos.addScaledVector(_guidePerp, wave);
+          } else {
+            _guidePerp.set(1, 0, 0);
           }
 
-          const segEmerge = THREE.MathUtils.clamp((tSec - sIdx * 0.02) / 0.26, 0, 1);
+          const segEnv = 0.22 + 0.78 * Math.sin(uSeg * Math.PI);
+          const segSway =
+            Math.sin(elapsed * 7.6 - (sIdx + 1) * 0.44) * 0.56 * segEnv;
+          const segBob =
+            Math.cos(elapsed * 5.2 - (sIdx + 1) * 0.4) * 0.3 * segEnv;
+          _guideSegPos.addScaledVector(_guidePerp, segSway);
+          _guideSegPos.y += segBob + vanishP * 2.0;
+
+          const segEmerge = THREE.MathUtils.clamp(
+            (tSec - sIdx * 0.018) / 0.24,
+            0,
+            1,
+          );
           const segVanish = THREE.MathUtils.clamp(
             1 - Math.max(0, vanishP * 1.25 - (segTotal - 1 - sIdx) * 0.018),
             0,
             1,
           );
-          const segStrikeBoost = 1 + lungeP * 0.42 * (1 - sIdx / segTotal);
           seg.position.copy(_guideSegPos);
-          seg.scale.setScalar(Math.max(0.001, segEmerge * segVanish * segStrikeBoost));
+          seg.scale.setScalar(Math.max(0.001, segEmerge * segVanish));
+          _guideSegLook.add(_guideSegPos);
           seg.lookAt(_guideSegLook);
         });
 
@@ -1294,7 +1336,7 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
       }
 
       const showDieForPhase =
-        !(introFlight.active && introFlight.elapsed < 5.35) &&
+        !(introFlight.active && introFlight.elapsed < 4.3) &&
         (st.phase === 'ROLL_DICE' ||
           st.diceValue === null ||
           ((st.phase === 'CHOOSING_PATH' || st.phase === 'ARRIVED_LOCATION_CHOICE') &&
@@ -1490,20 +1532,20 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
 
       if (introFlight.active) {
         const lungeCameraP =
-          introFlight.elapsed > 3.2
-            ? THREE.MathUtils.clamp((introFlight.elapsed - 3.2) / 1.9, 0, 1)
+          introFlight.elapsed > 2.95
+            ? THREE.MathUtils.clamp((introFlight.elapsed - 2.95) / 1.35, 0, 1)
             : 0;
         _targetCamPos.set(
           0,
-          THREE.MathUtils.lerp(12.2, 7.4, lungeCameraP),
-          THREE.MathUtils.lerp(20.5, 15.0, lungeCameraP),
+          THREE.MathUtils.lerp(13.2, 7.6, lungeCameraP),
+          THREE.MathUtils.lerp(21.5, 18.2, lungeCameraP),
         );
         _targetControlsLook.set(
           0,
-          THREE.MathUtils.lerp(1.6, 5.2, lungeCameraP),
-          THREE.MathUtils.lerp(0, 6.8, lungeCameraP),
+          THREE.MathUtils.lerp(1.6, 4.4, lungeCameraP),
+          THREE.MathUtils.lerp(0, 7.0, lungeCameraP),
         );
-        const introLerp = 1 - Math.exp(-3.4 * delta);
+        const introLerp = 1 - Math.exp(-3.8 * delta);
         camera.position.lerp(_targetCamPos, introLerp);
         controls.target.lerp(_targetControlsLook, introLerp);
         trackedPlayerX = px;

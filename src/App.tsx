@@ -336,6 +336,11 @@ export default function App() {
       try {
         const audio = new Audio('./assets/aistudio/jingle_b2e2bd3d.mp3');
         audio.volume = 0.85;
+        audio.onended = () => {
+          if (boardJingleRef.current === audio) {
+            boardJingleRef.current = null;
+          }
+        };
         boardJingleRef.current = audio;
         void audio.play().catch(() => {});
       } catch {
@@ -1024,6 +1029,11 @@ export default function App() {
         guideTargetLocationId={guideTargetLocationId}
         guideTrigger={guideTrigger}
         boardIntroTrigger={boardIntroTrigger}
+        getBoardIntroAudioTime={() =>
+          boardJingleRef.current && !boardJingleRef.current.paused
+            ? boardJingleRef.current.currentTime
+            : null
+        }
         canLocalInteract={canLocalInteract && !boardIntroPlaying}
         onPresetAutoChange={(preset) => setCameraPreset(preset)}
         onBoardIntroComplete={() => {
