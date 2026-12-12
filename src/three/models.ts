@@ -153,18 +153,58 @@ export function createBoardSurfaceTexture(maxAnisotropy: number): THREE.CanvasTe
     });
     ctx.restore();
 
-    // 5. Draw Node Tiles (Red Diamonds & Rickshaw Crossroads)
+    // 5. Draw Node Tiles (Elongated Red Losanges & Illustrated Rickshaw Crossroads)
     Object.values(BOARD_NODES).forEach((node) => {
       const p = toPx(node.x, node.z);
       if (node.type === 'diamond') {
+        // Align elongated losange cleanly with the street tangent
+        let angle = Math.PI / 4;
+        if (node.neighbors.length >= 2) {
+          const nA = BOARD_NODES[node.neighbors[0]];
+          const nB = BOARD_NODES[node.neighbors[1]];
+          if (nA && nB) {
+            const pA = toPx(nA.x, nA.z);
+            const pB = toPx(nB.x, nB.z);
+            angle = Math.atan2(pB.py - pA.py, pB.px - pA.px);
+          }
+        } else if (node.neighbors.length === 1) {
+          const nA = BOARD_NODES[node.neighbors[0]];
+          if (nA) {
+            const pA = toPx(nA.x, nA.z);
+            angle = Math.atan2(pA.py - p.py, pA.px - p.px);
+          }
+        }
+
         ctx.save();
         ctx.translate(p.px, p.py);
-        ctx.rotate(Math.PI / 4);
+        ctx.rotate(angle);
+
+        // True elongated diamond (losange) like the classic MB Peking board
+        const hw = 28; // along-street half length
+        const hh = 15; // cross-street half width
+        ctx.beginPath();
+        ctx.moveTo(hw, 0);
+        ctx.lineTo(0, hh);
+        ctx.lineTo(-hw, 0);
+        ctx.lineTo(0, -hh);
+        ctx.closePath();
+
         ctx.fillStyle = '#DC2626';
+        ctx.fill();
+        ctx.lineWidth = 3.5;
         ctx.strokeStyle = '#7F1D1D';
-        ctx.lineWidth = 3;
-        ctx.fillRect(-16, -16, 32, 32);
-        ctx.strokeRect(-16, -16, 32, 32);
+        ctx.stroke();
+
+        // Crisp inner golden-ivory losange fillet
+        ctx.beginPath();
+        ctx.moveTo(hw - 8, 0);
+        ctx.lineTo(0, hh - 4.5);
+        ctx.lineTo(-(hw - 8), 0);
+        ctx.lineTo(0, -(hh - 4.5));
+        ctx.closePath();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#FDE68A';
+        ctx.stroke();
         ctx.restore();
       } else if (node.type === 'rickshaw') {
         ctx.save();
@@ -173,28 +213,89 @@ export function createBoardSurfaceTexture(maxAnisotropy: number): THREE.CanvasTe
         ctx.fillStyle = '#FEF3C7';
         ctx.strokeStyle = '#0F172A';
         ctx.lineWidth = 6;
-        ctx.fillRect(-44, -44, 88, 88);
-        ctx.strokeRect(-44, -44, 88, 88);
+        ctx.fillRect(-45, -45, 90, 90);
+        ctx.strokeRect(-45, -45, 90, 90);
         ctx.strokeStyle = '#15803D';
         ctx.lineWidth = 4;
-        ctx.strokeRect(-37, -37, 74, 74);
+        ctx.strokeRect(-38, -38, 76, 76);
         ctx.restore();
 
-        // Stylized emerald rickshaw umbrella icon on tile
+        // Detailed Franco-Belge BD Pousse-Pousse illustration on tile
         ctx.save();
         ctx.translate(p.px, p.py);
-        ctx.fillStyle = '#10B981';
+        ctx.rotate(-0.38);
+
+        // Twin wooden pulling shafts pointing forward (+X)
         ctx.strokeStyle = '#0F172A';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(-8, -6, 17, 0, Math.PI * 2);
+        ctx.moveTo(4, -9);
+        ctx.lineTo(29, -8);
+        ctx.moveTo(4, 9);
+        ctx.lineTo(29, 8);
+        ctx.stroke();
+        ctx.strokeStyle = '#B45309';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // Two large spoked wheels flanking the carriage
+        [-17, 17].forEach((wy) => {
+          ctx.fillStyle = '#1E293B';
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-14, wy - 3.5, 22, 7, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#F59E0B';
+          ctx.fillRect(-6, wy - 1.8, 6, 3.6);
+        });
+
+        // Crimson carriage body & brass footrest
+        ctx.fillStyle = '#B91C1C';
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(-18, -13, 24, 26, 6);
         ctx.fill();
         ctx.stroke();
+
+        // Emerald ribbed canopy hood over seat
+        ctx.fillStyle = '#10B981';
         ctx.beginPath();
-        ctx.arc(12, 10, 11, 0, Math.PI * 2);
-        ctx.fillStyle = '#F59E0B';
+        ctx.arc(-9, 0, 14.5, Math.PI * 0.52, Math.PI * 1.48);
+        ctx.lineTo(2, -9);
+        ctx.lineTo(2, 9);
+        ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        // Canopy ribs
+        ctx.strokeStyle = '#065F46';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-10, 0);
+        ctx.lineTo(-22, -6);
+        ctx.moveTo(-10, 0);
+        ctx.lineTo(-23, 0);
+        ctx.moveTo(-10, 0);
+        ctx.lineTo(-22, 6);
+        ctx.stroke();
+
+        // Driver's conical woven straw hat between the shafts
+        ctx.fillStyle = '#FBBF24';
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(16, 0, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#78350F';
+        ctx.beginPath();
+        ctx.arc(16, 0, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.restore();
       }
     });
@@ -1657,95 +1758,270 @@ export function buildGuideDragonMesh(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'guide_emerald_dragon';
 
-  const scaleTex = createDragonScaleTexture('#10B981', '#6EE7B7');
+  const scaleTex = createDragonScaleTexture('#059669', '#6EE7B7');
   const jadeMat = createToonMaterial(0xffffff, {
     map: scaleTex,
-    emissive: 0x059669,
-    emissiveIntensity: 0.45,
+    emissive: 0x047857,
+    emissiveIntensity: 0.42,
+  });
+  const emeraldLightMat = createToonMaterial(0x34d399, {
+    emissive: 0x10b981,
+    emissiveIntensity: 0.35,
   });
   const goldMat = createToonMaterial(0xfacc15, {
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.3,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.32,
   });
-  const bellyMat = createToonMaterial(0xfef08a);
+  const crimsonMat = createToonMaterial(0xdc2626, {
+    emissive: 0x991b1b,
+    emissiveIntensity: 0.2,
+  });
+  const ivoryMat = createToonMaterial(0xfffbeb);
+  const bellyMat = createToonMaterial(0xfde68a);
   const eyeMat = createToonMaterial(0xffffff, {
     emissive: 0xfef08a,
     emissiveIntensity: 1.0,
   });
+  const pupilMat = createToonMaterial(0x111827);
 
-  // Sculpted Dragon Head (+Z forward)
+  // Extruded flame-shaped dorsal spine geometry (reused across body)
+  const spineShape = new THREE.Shape();
+  spineShape.moveTo(0, 0);
+  spineShape.quadraticCurveTo(0.05, 0.14, -0.08, 0.27);
+  spineShape.quadraticCurveTo(-0.04, 0.12, -0.14, 0.02);
+  spineShape.closePath();
+  const spineGeo = new THREE.ExtrudeGeometry(spineShape, {
+    depth: 0.036,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    steps: 1,
+    bevelSize: 0.008,
+    bevelThickness: 0.008,
+  });
+  spineGeo.translate(0, 0, -0.018);
+  // Orient blade along Y-Z plane (extrude X thickness)
+  spineGeo.rotateY(Math.PI / 2);
+
+  // Sweeping feathered fin geometry for shoulders & tail
+  const finShape = new THREE.Shape();
+  finShape.moveTo(0, 0);
+  finShape.quadraticCurveTo(0.24, 0.18, 0.46, -0.08);
+  finShape.quadraticCurveTo(0.22, -0.1, 0.05, -0.18);
+  finShape.closePath();
+  const finGeo = new THREE.ExtrudeGeometry(finShape, {
+    depth: 0.025,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    steps: 1,
+    bevelSize: 0.006,
+    bevelThickness: 0.006,
+  });
+  finGeo.translate(0, 0, -0.012);
+
+  // Sculpted Imperial Chinese Dragon Head (+Z forward)
   const headGroup = new THREE.Group();
-  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.66), jadeMat);
-  addInkOutline(snout, 1.06);
-  headGroup.add(snout);
 
-  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.52), bellyMat);
-  jaw.position.set(0, -0.18, 0.04);
-  addInkOutline(jaw, 1.06);
-  headGroup.add(jaw);
+  // Cranium + tapered sculpted snout bridge
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), jadeMat);
+  cranium.scale.set(1.06, 0.92, 1.28);
+  cranium.position.set(0, 0.04, -0.04);
+  addInkOutline(cranium, 1.06);
+  headGroup.add(cranium);
 
-  const crest = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 5), goldMat);
-  crest.position.set(0, 0.24, -0.22);
-  crest.rotation.x = -0.65;
-  addInkOutline(crest, 1.07);
-  headGroup.add(crest);
+  const snoutBridge = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.22, 0.48, 8),
+    jadeMat,
+  );
+  snoutBridge.rotation.x = Math.PI / 2;
+  snoutBridge.scale.set(1.12, 1, 0.72);
+  snoutBridge.position.set(0, 0.02, 0.26);
+  addInkOutline(snoutBridge, 1.06);
+  headGroup.add(snoutBridge);
 
-  [-0.14, 0.14].forEach((hx) => {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.44, 6), goldMat);
-    horn.position.set(hx, 0.28, -0.16);
-    horn.rotation.x = -0.55;
-    horn.rotation.z = hx > 0 ? -0.22 : 0.22;
-    addInkOutline(horn, 1.08);
-    headGroup.add(horn);
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 8), emeraldLightMat);
+  noseTip.scale.set(1.18, 0.78, 0.95);
+  noseTip.position.set(0, 0.025, 0.49);
+  addInkOutline(noseTip, 1.06);
+  headGroup.add(noseTip);
 
-    const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.006, 0.54, 5), goldMat);
-    whisker.position.set(hx * 2.0, -0.02, 0.18);
-    whisker.rotation.z = hx > 0 ? -1.18 : 1.18;
-    whisker.rotation.y = hx > 0 ? -0.45 : 0.45;
-    headGroup.add(whisker);
+  // Open crimson palate & lower jaw with ivory fangs
+  const lowerJaw = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.18, 0.46, 8),
+    bellyMat,
+  );
+  lowerJaw.rotation.x = Math.PI / 2 + 0.18;
+  lowerJaw.scale.set(1.04, 1, 0.45);
+  lowerJaw.position.set(0, -0.14, 0.24);
+  addInkOutline(lowerJaw, 1.06);
+  headGroup.add(lowerJaw);
 
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.072, 8, 8), eyeMat);
-    eye.position.set(hx * 1.32, 0.09, 0.23);
+  const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.26), crimsonMat);
+  tongue.position.set(0, -0.075, 0.28);
+  tongue.rotation.x = 0.14;
+  headGroup.add(tongue);
+
+  [-0.085, 0.085].forEach((fx) => {
+    const upperFang = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.09, 5), ivoryMat);
+    upperFang.position.set(fx, -0.055, 0.43);
+    upperFang.rotation.x = Math.PI;
+    headGroup.add(upperFang);
+
+    const lowerFang = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.07, 5), ivoryMat);
+    lowerFang.position.set(fx * 0.85, -0.095, 0.39);
+    headGroup.add(lowerFang);
+
+    // Flared imperial nostrils
+    const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 7), goldMat);
+    nostril.position.set(fx * 1.25, 0.09, 0.47);
+    headGroup.add(nostril);
+  });
+
+  // Flowing golden mane ruff around back of head
+  for (let m = 0; m < 7; m++) {
+    const ang = -Math.PI * 0.55 + (m / 6) * Math.PI * 1.1;
+    const ruff = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.34, 5), m % 2 === 0 ? goldMat : crimsonMat);
+    ruff.position.set(Math.sin(ang) * 0.24, Math.cos(ang) * 0.21 + 0.04, -0.22);
+    ruff.rotation.x = -0.82;
+    ruff.rotation.z = -ang;
+    addInkOutline(ruff, 1.07);
+    headGroup.add(ruff);
+  }
+
+  // Branching golden antlers, brow ridges, glowing eyes & sweeping whiskers
+  [-1, 1].forEach((side) => {
+    // Expressive emerald-gold brow ridge
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.22), goldMat);
+    brow.position.set(side * 0.17, 0.17, 0.17);
+    brow.rotation.z = side * -0.28;
+    brow.rotation.y = side * 0.22;
+    addInkOutline(brow, 1.06);
+    headGroup.add(brow);
+
+    // Glowing eye + slit pupil
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.068, 9, 9), eyeMat);
+    eye.position.set(side * 0.175, 0.105, 0.2);
     headGroup.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), pupilMat);
+    pupil.scale.set(0.5, 1.2, 0.6);
+    pupil.position.set(side * 0.215, 0.105, 0.23);
+    headGroup.add(pupil);
+
+    // Main curved antler + side tine
+    const antlerStem = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.56, 6), goldMat);
+    antlerStem.position.set(side * 0.13, 0.33, -0.18);
+    antlerStem.rotation.x = -0.78;
+    antlerStem.rotation.z = side * -0.24;
+    addInkOutline(antlerStem, 1.07);
+    headGroup.add(antlerStem);
+
+    const antlerTine = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.24, 5), goldMat);
+    antlerTine.position.set(side * 0.19, 0.35, -0.14);
+    antlerTine.rotation.x = -0.3;
+    antlerTine.rotation.z = side * -0.58;
+    addInkOutline(antlerTine, 1.07);
+    headGroup.add(antlerTine);
+
+    // Sinuous swept-back golden whisker ribbon
+    const whisker = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.005, 0.72, 6),
+      goldMat,
+    );
+    whisker.position.set(side * 0.34, -0.02, 0.15);
+    whisker.rotation.z = side * -1.24;
+    whisker.rotation.y = side * -0.62;
+    whisker.rotation.x = 0.18;
+    headGroup.add(whisker);
   });
 
   group.add(headGroup);
   group.userData.head = headGroup;
 
-  // Articulated serpentine emerald segments (positioned along the curve in world space)
+  // Continuous overlapping serpentine body segments (20 segments -> fluid S-curve ribbon)
   const bodySegments: THREE.Group[] = [];
-  const segCount = 14;
+  const segCount = 20;
   for (let i = 0; i < segCount; i++) {
     const segGroup = new THREE.Group();
     const t = i / (segCount - 1);
-    const r = THREE.MathUtils.lerp(0.29, 0.08, t);
+    const r = THREE.MathUtils.lerp(0.285, 0.075, Math.pow(t, 0.92));
 
-    const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), jadeMat);
-    bodyMesh.scale.set(0.95, 0.92, 1.25);
-    addInkOutline(bodyMesh, 1.07);
+    // Elongated overlapping scale torso
+    const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), jadeMat);
+    bodyMesh.scale.set(0.95, 0.92, 1.58);
+    addInkOutline(bodyMesh, 1.06);
     segGroup.add(bodyMesh);
 
-    const ridge = new THREE.Mesh(
-      new THREE.ConeGeometry(Math.max(0.03, r * 0.28), Math.max(0.11, r * 0.8), 4),
-      goldMat,
-    );
-    ridge.position.set(0, r + 0.04, 0);
-    ridge.rotation.x = -0.25;
-    segGroup.add(ridge);
+    // Golden plated underbelly ridge
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(r * 0.76, 10, 8), bellyMat);
+    belly.scale.set(0.86, 0.45, 1.48);
+    belly.position.set(0, -r * 0.56, 0);
+    segGroup.add(belly);
 
-    // Stylized air-serpent cloud fins on front & rear shoulders
-    if (i === 2 || i === 8) {
+    // Swept flame-shaped dorsal spine
+    const dorsalScale = THREE.MathUtils.lerp(1.18, 0.45, t);
+    const spine = new THREE.Mesh(spineGeo, i % 3 === 0 ? crimsonMat : goldMat);
+    spine.scale.setScalar(dorsalScale);
+    spine.position.set(0, r * 0.85, 0);
+    addInkOutline(spine, 1.06);
+    segGroup.add(spine);
+
+    // Sweeping feathered shoulder/hip cloud fins
+    if (i === 2 || i === 11) {
+      const finScale = i === 2 ? 1.15 : 0.82;
       [-1, 1].forEach((side) => {
-        const fin = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 4), goldMat);
-        fin.position.set(side * (r + 0.06), 0.02, -0.04);
-        fin.rotation.z = side * -1.15;
-        fin.rotation.x = -0.35;
+        const fin = new THREE.Mesh(finGeo, emeraldLightMat);
+        fin.scale.set(side * finScale, finScale, finScale);
+        fin.position.set(side * r * 0.72, 0.04, 0.05);
+        fin.rotation.y = side * -0.58;
+        fin.rotation.z = side * 0.25;
         addInkOutline(fin, 1.07);
         segGroup.add(fin);
       });
     }
 
-    segGroup.position.set(0, 0, -(i + 1) * 0.34);
+    // 4 articulated dragon limbs with golden claws tucked in flight
+    if (i === 4 || i === 13) {
+      const legScale = i === 4 ? 1.0 : 0.82;
+      [-1, 1].forEach((side) => {
+        const leg = new THREE.Group();
+        const thigh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055 * legScale, 0.04 * legScale, 0.28 * legScale, 6),
+          jadeMat,
+        );
+        thigh.rotation.z = side * 0.72;
+        thigh.rotation.x = 0.45;
+        addInkOutline(thigh, 1.07);
+        leg.add(thigh);
+
+        const claw = new THREE.Mesh(
+          new THREE.ConeGeometry(0.048 * legScale, 0.16 * legScale, 4),
+          goldMat,
+        );
+        claw.position.set(side * 0.11 * legScale, -0.13 * legScale, -0.09 * legScale);
+        claw.rotation.x = -1.2;
+        addInkOutline(claw, 1.07);
+        leg.add(claw);
+
+        leg.position.set(side * (r * 0.78), -r * 0.28, 0);
+        segGroup.add(leg);
+      });
+    }
+
+    // Ornate fanned flame tail plume on final segment
+    if (i === segCount - 1) {
+      [-0.28, 0, 0.28].forEach((ang, fIdx) => {
+        const plume = new THREE.Mesh(
+          new THREE.ConeGeometry(0.07, 0.48 - Math.abs(ang) * 0.35, 5),
+          fIdx === 1 ? crimsonMat : goldMat,
+        );
+        plume.position.set(Math.sin(ang) * 0.06, 0.03, -0.22);
+        plume.rotation.x = -Math.PI / 2 - 0.18;
+        plume.rotation.z = -ang;
+        addInkOutline(plume, 1.07);
+        segGroup.add(plume);
+      });
+    }
+
+    segGroup.position.set(0, 0, -(i + 1) * 0.28);
     group.add(segGroup);
     bodySegments.push(segGroup);
   }

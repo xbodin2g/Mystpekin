@@ -661,6 +661,186 @@ export default function App() {
     );
   }, [gameState, activePlayer]);
 
+  // PC keyboard shortcuts for quick gameplay & camera control
+  useEffect(() => {
+    if (showIntro || !gameState) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+
+      if (e.key === 'Escape') {
+        if (rulesOpen) {
+          setRulesOpen(false);
+        } else if (drawerOpen) {
+          setDrawerOpen(false);
+        } else if (confirmDragonAccuseNode) {
+          setConfirmDragonAccuseNode(null);
+        } else if (memoBubbleOpen) {
+          setMemoBubbleOpen(false);
+        } else if (cameraBubbleOpen) {
+          setCameraBubbleOpen(false);
+        }
+        return;
+      }
+
+      if (key === 'h' || e.key === '?') {
+        e.preventDefault();
+        setRulesOpen((o) => !o);
+        return;
+      }
+
+      if (key === 'm') {
+        e.preventDefault();
+        soundEngine.muted = !muted;
+        if (!muted) voiceService.stop();
+        setMuted(!muted);
+        return;
+      }
+
+      // Avoid interfering when pass-device privacy screen is active (except Space/Enter)
+      if (gameState.phase === 'PASS_DEVICE') {
+        if ((e.key === ' ' || e.key === 'Enter') && target?.tagName !== 'BUTTON') {
+          e.preventDefault();
+          setGameState((s) => (s ? confirmPassDevice(s) : s));
+        }
+        return;
+      }
+
+      if (key === 'c') {
+        e.preventDefault();
+        setDrawerOpen((o) => !o);
+        return;
+      }
+
+      // Keep puzzle/accusation modals focused without accidental board shortcuts
+      if (
+        drawerOpen ||
+        rulesOpen ||
+        gameState.phase === 'WITNESS_DECRYPT' ||
+        gameState.phase === 'ACCUSATION_MODAL' ||
+        gameState.phase === 'GAME_OVER'
+      ) {
+        return;
+      }
+
+      if (key === 'v') {
+        e.preventDefault();
+        const order: CameraPreset[] = ['orbit', 'zenith', 'follow', 'overview'];
+        setCameraPreset((cur) => order[(order.indexOf(cur) + 1) % order.length]);
+        setCameraTrigger((t) => t + 1);
+        return;
+      }
+
+      if (key === 'r') {
+        e.preventDefault();
+        setCameraTrigger((t) => t + 1);
+        return;
+      }
+
+      if (key === 'l') {
+        e.preventDefault();
+        setMemoBubbleOpen((o) => !o);
+        setCameraBubbleOpen(false);
+        return;
+      }
+
+      if (key === 'e') {
+        e.preventDefault();
+        setLightingMode((m) =>
+          m === 'auto' ? 'twilight' : m === 'twilight' ? 'day' : 'auto',
+        );
+        return;
+      }
+
+      if ((e.key === ' ' || e.key === 'Enter') && target?.tagName !== 'BUTTON') {
+        if (canLocalInteract && gameState.phase === 'ROLL_DICE') {
+          e.preventDefault();
+          dispatchRollDice();
+          return;
+        }
+        if (canLocalInteract && gameState.phase === 'INDIC_CARD_MODAL') {
+          e.preventDefault();
+          dispatchResolveIndic();
+          return;
+        }
+        if (confirmDragonAccuseNode && e.key === 'Enter') {
+          e.preventDefault();
+          dispatchConfirmDragonAccuse(confirmDragonAccuseNode);
+          return;
+        }
+      }
+
+      // Quick numeric actions (1-9)
+      if (/^[1-9]$/.test(e.key) && canLocalInteract) {
+        const idx = Number(e.key) - 1;
+        if (gameState.phase === 'CHOOSING_PATH' && !diceSpinning) {
+          const wTargets = reachableTargets.filter((t) => t.kind === 'witness');
+          const dTargets = reachableTargets.filter((t) => t.kind === 'dragon');
+          const combined = [
+            ...wTargets.map((t) => ({ kind: 'witness' as const, nodeId: t.nodeId })),
+            ...dTargets.map((t) => ({ kind: 'dragon' as const, nodeId: t.nodeId })),
+          ];
+          const picked = combined[idx];
+          if (picked) {
+            e.preventDefault();
+            if (picked.kind === 'witness') {
+              dispatchMoveToTarget(picked.nodeId);
+            } else {
+              setConfirmDragonAccuseNode(picked.nodeId);
+            }
+          }
+        } else if (gameState.phase === 'MOVE_DRAGON_TARGET') {
+          const dragons: DragonColor[] = ['red', 'green', 'blue', 'gold'];
+          if (dragons[idx]) {
+            e.preventDefault();
+            dispatchSelectDragonToMove(dragons[idx]);
+          }
+        } else if (gameState.phase === 'ARRIVED_LOCATION_CHOICE') {
+          if (idx === 0) {
+            e.preventDefault();
+            dispatchResolveLocation(true);
+          } else if (idx === 1) {
+            e.preventDefault();
+            dispatchResolveLocation(false);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    showIntro,
+    gameState,
+    rulesOpen,
+    drawerOpen,
+    confirmDragonAccuseNode,
+    memoBubbleOpen,
+    cameraBubbleOpen,
+    muted,
+    canLocalInteract,
+    diceSpinning,
+    reachableTargets,
+    dispatchRollDice,
+    dispatchResolveIndic,
+    dispatchConfirmDragonAccuse,
+    dispatchMoveToTarget,
+    dispatchSelectDragonToMove,
+    dispatchResolveLocation,
+  ]);
+
   if (showIntro) {
     return (
       <>
@@ -940,7 +1120,7 @@ export default function App() {
           </div>
 
           {memoBubbleOpen && (
-            <div className="pointer-events-auto w-[min(20rem,calc(100vw-1.25rem))] max-h-[56dvh] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-emerald-400/55 bg-[#201310]/96 p-3.5 shadow-2xl space-y-2.5">
+            <div className="pointer-events-auto w-[min(20rem,calc(100vw-1.25rem))] max-h-[calc(100dvh-7rem)] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-emerald-400/55 bg-[#201310]/96 p-3 sm:p-3.5 shadow-2xl space-y-2 sm:space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
                   Lieux & Témoins (Dragon Guide)
@@ -1007,7 +1187,7 @@ export default function App() {
           )}
 
           {cameraBubbleOpen && (
-            <div className="pointer-events-auto w-[min(15.5rem,calc(100vw-1.25rem))] rounded-2xl bd-panel border-amber-400/55 bg-[#2D1611]/96 p-3.5 shadow-2xl space-y-3">
+            <div className="pointer-events-auto w-[min(15.5rem,calc(100vw-1.25rem))] max-h-[calc(100dvh-7rem)] overflow-y-auto pekin-scroll rounded-2xl bd-panel border-amber-400/55 bg-[#2D1611]/96 p-2.5 sm:p-3.5 shadow-2xl space-y-2 sm:space-y-3">
               <div className="flex items-center justify-between">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
                   Mode de Caméra
@@ -1033,7 +1213,7 @@ export default function App() {
                           setCameraPreset(preset);
                           setCameraTrigger((t) => t + 1);
                         }}
-                        className={`py-2 px-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        className={`py-1.5 sm:py-2 px-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-amber-400 text-[#291410] border-amber-200 shadow'
                             : 'bg-[#1D0C08]/80 text-amber-100/85 border-amber-500/25 hover:border-amber-400/60'
@@ -1046,11 +1226,11 @@ export default function App() {
                 )}
               </div>
 
-              <div className="pt-2 border-t border-amber-500/20 space-y-2">
+              <div className="pt-1.5 sm:pt-2 border-t border-amber-500/20 space-y-1.5 sm:space-y-2">
                 <button
                   type="button"
                   onClick={cycleLightingMode}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                  className={`w-full flex items-center justify-between px-3 py-1.5 sm:py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
                     lightingMode === 'auto'
                       ? 'bg-amber-700/35 border-amber-400/65 text-amber-100'
                       : lightingMode === 'twilight'
@@ -1077,7 +1257,7 @@ export default function App() {
                     setAutoFollowCamera((a) => !a);
                     setCameraTrigger((t) => t + 1);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                  className={`w-full flex items-center justify-between px-3 py-1.5 sm:py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
                     autoFollowCamera
                       ? 'bg-emerald-700/35 border-emerald-400/70 text-emerald-200'
                       : 'bg-[#1D0C08]/80 border-amber-500/25 text-amber-100/70'
@@ -1090,7 +1270,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setCameraTrigger((t) => t + 1)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/40 text-white text-xs font-bold cursor-pointer shadow"
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 sm:py-2 rounded-lg bg-[#D93829] hover:bg-[#B91C1C] border border-amber-300/40 text-white text-xs font-bold cursor-pointer shadow"
                 >
                   <Crosshair className="w-3.5 h-3.5" />
                   <span>Recentrer maintenant</span>
@@ -1164,6 +1344,9 @@ export default function App() {
                 >
                   <Dice5 className="w-4 h-4" />
                   <span>Lancer le Dé</span>
+                  <kbd className="hidden lg:inline px-1.5 py-0.5 text-[10px] rounded bg-black/25 border border-white/25 font-mono">
+                    Espace
+                  </kbd>
                 </button>
               )}
 
@@ -1173,7 +1356,7 @@ export default function App() {
                   <span className="font-mono-nums text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 mr-1">
                     Dé : {gameState.diceValue} · {exactCount} cases
                   </span>
-                  {witnessTargets.map((t) => (
+                  {witnessTargets.map((t, wIdx) => (
                     <button
                       key={t.nodeId}
                       type="button"
@@ -1184,36 +1367,52 @@ export default function App() {
                       <span>
                         {WITNESSES[t.nodeId as keyof typeof WITNESSES]?.locationName ?? t.nodeId}
                       </span>
+                      {wIdx < 9 && (
+                        <kbd className="hidden lg:inline px-1 text-[10px] rounded bg-black/15 font-mono">
+                          {wIdx + 1}
+                        </kbd>
+                      )}
                     </button>
                   ))}
-                  {dragonTargets.map((dn) => (
-                    <button
-                      key={dn.nodeId}
-                      type="button"
-                      onClick={() => setConfirmDragonAccuseNode(dn.nodeId)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <span>Accuser ({dn.dragon ? DRAGON_INFO[dn.dragon].name : 'Dragon'})</span>
-                    </button>
-                  ))}
+                  {dragonTargets.map((dn, dIdx) => {
+                    const shortcutNum = witnessTargets.length + dIdx + 1;
+                    return (
+                      <button
+                        key={dn.nodeId}
+                        type="button"
+                        onClick={() => setConfirmDragonAccuseNode(dn.nodeId)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <span>Accuser ({dn.dragon ? DRAGON_INFO[dn.dragon].name : 'Dragon'})</span>
+                        {shortcutNum <= 9 && (
+                          <kbd className="hidden lg:inline px-1 text-[10px] rounded bg-black/25 font-mono">
+                            {shortcutNum}
+                          </kbd>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
               {/* Dragon Selector Buttons when Moving a Dragon */}
               {canLocalInteract && gameState.phase === 'MOVE_DRAGON_TARGET' && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {(['red', 'green', 'blue', 'gold'] as DragonColor[]).map((c) => (
+                  {(['red', 'green', 'blue', 'gold'] as DragonColor[]).map((c, dIdx) => (
                     <button
                       key={c}
                       type="button"
                       onClick={() => dispatchSelectDragonToMove(c)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                         gameState.pendingDragonToMove === c
                           ? 'border-amber-300 bg-amber-500/30 text-[#FFF3D6]'
                           : 'border-amber-500/25 bg-[#1B0C09]/60 text-amber-100/80'
                       }`}
                     >
-                      {DRAGON_INFO[c].name}
+                      <span>{DRAGON_INFO[c].name}</span>
+                      <kbd className="hidden lg:inline px-1 text-[10px] rounded bg-black/25 font-mono text-amber-200/80">
+                        {dIdx + 1}
+                      </kbd>
                     </button>
                   ))}
                 </div>
@@ -1229,6 +1428,9 @@ export default function App() {
               >
                 <BookOpen className="w-4 h-4 text-amber-300" />
                 <span>Carnet ({remainingForLocal}/12)</span>
+                <kbd className="hidden lg:inline px-1.5 py-0.5 text-[10px] rounded bg-black/25 border border-amber-300/25 font-mono text-amber-200">
+                  C
+                </kbd>
               </button>
             </div>
           </div>
@@ -1495,6 +1697,56 @@ export default function App() {
                 accusez le bon suspect !
               </li>
             </ul>
+
+            <div className="pt-3 border-t border-amber-500/25 space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                Raccourcis clavier (PC)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-amber-100/90">
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1C0D0A]/80 border border-amber-500/20">
+                  <span>Lancer le dé / Valider</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 font-mono text-[11px] text-amber-200">
+                    Espace
+                  </kbd>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1C0D0A]/80 border border-amber-500/20">
+                  <span>Ouvrir / fermer le Carnet</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 font-mono text-[11px] text-amber-200">
+                    C
+                  </kbd>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1C0D0A]/80 border border-amber-500/20">
+                  <span>Changer de vue caméra</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 font-mono text-[11px] text-amber-200">
+                    V
+                  </kbd>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1C0D0A]/80 border border-amber-500/20">
+                  <span>Recentrer la caméra</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 font-mono text-[11px] text-amber-200">
+                    R
+                  </kbd>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1C0D0A]/80 border border-amber-500/20">
+                  <span>Lieux & Témoins (Guide)</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 font-mono text-[11px] text-amber-200">
+                    L
+                  </kbd>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1C0D0A]/80 border border-amber-500/20">
+                  <span>Éclairage / Son / Règles</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 font-mono text-[11px] text-amber-200">
+                    E / M / H
+                  </kbd>
+                </div>
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#1C0D0A]/80 border border-amber-500/20 sm:col-span-2">
+                  <span>Choisir un témoin, dragon ou étape rapide</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 font-mono text-[11px] text-amber-200">
+                    1 – 9 · Échap (fermer)
+                  </kbd>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

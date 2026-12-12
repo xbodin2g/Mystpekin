@@ -1070,8 +1070,9 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
         }
 
         const dragonSegs = guideDragon.userData.bodySegments as THREE.Group[] | undefined;
+        const segTotal = dragonSegs?.length ?? 20;
         dragonSegs?.forEach((seg, sIdx) => {
-          const uSeg = Math.max(0, uHead - (sIdx + 1) * 0.024);
+          const uSeg = Math.max(0, uHead - (sIdx + 1) * 0.017);
           guideFlight.curve!.getPointAt(uSeg, _guideSegPos);
           guideFlight.curve!.getTangentAt(uSeg, _guideSegLook);
           _guidePerp.set(-_guideSegLook.z, 0, _guideSegLook.x);
@@ -1082,18 +1083,18 @@ export const PekingBoardCanvas: React.FC<PekingBoardCanvasProps> = ({
           }
 
           const segEnv = 0.22 + 0.78 * Math.sin(uSeg * Math.PI);
-          const segSway = Math.sin(elapsed * 7.8 - (sIdx + 1) * 0.62) * 0.62 * segEnv;
-          const segBob = Math.cos(elapsed * 5.2 - (sIdx + 1) * 0.56) * 0.34 * segEnv;
+          const segSway = Math.sin(elapsed * 7.8 - (sIdx + 1) * 0.44) * 0.64 * segEnv;
+          const segBob = Math.cos(elapsed * 5.2 - (sIdx + 1) * 0.4) * 0.34 * segEnv;
           _guideSegPos.addScaledVector(_guidePerp, segSway);
           _guideSegPos.y += segBob + vanishP * 2.1;
 
           const segEmerge = THREE.MathUtils.clamp(
-            (guideFlight.elapsed - sIdx * 0.03) / 0.28,
+            (guideFlight.elapsed - sIdx * 0.022) / 0.26,
             0,
             1,
           );
           const segVanish = THREE.MathUtils.clamp(
-            1 - Math.max(0, vanishP * 1.25 - (13 - sIdx) * 0.025),
+            1 - Math.max(0, vanishP * 1.25 - (segTotal - 1 - sIdx) * 0.018),
             0,
             1,
           );
