@@ -29,15 +29,43 @@ export function usePWAInstall() {
   } = useRegisterSW({
     onRegisteredSW(_swUrl, registration) {
       if (registration) {
+        registration.update().catch(() => {});
         window.setInterval(() => {
           registration.update().catch(() => {});
-        }, 60 * 60 * 1000);
+        }, 15 * 60 * 1000);
       }
     },
     onRegisterError() {
       // Ignore SW registration issues in restricted environments or preview iframes
     },
   });
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloaded = false;
+
+    const onControllerChange = () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => reg?.update())
+        .catch(() => {});
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia('(display-mode: standalone)');

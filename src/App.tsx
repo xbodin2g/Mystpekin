@@ -334,7 +334,7 @@ export default function App() {
     setBoardIntroTrigger((t) => t + 1);
     if (!soundEngine.muted) {
       try {
-        const audio = new Audio('./assets/aistudio/jingle_b2e2bd3d.mp3');
+        const audio = new Audio(`${import.meta.env.BASE_URL}assets/aistudio/jingle_b2e2bd3d.mp3`);
         audio.volume = 0.85;
         audio.onended = () => {
           if (boardJingleRef.current === audio) {

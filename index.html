@@ -20,8 +20,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Pékin 3D" />
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -33,42 +33,93 @@
     </style>
     <script>
       (function () {
-        var RELOAD_KEY = 'pekin_chunk_recover_v1';
-        function recoverFromStaleCache() {
+        var RELOAD_KEY = 'pekin_chunk_recover_v2';
+        function showBootFallback(reason) {
           try {
-            if (sessionStorage.getItem(RELOAD_KEY)) return;
-            sessionStorage.setItem(RELOAD_KEY, '1');
-            var p = Promise.resolve();
-            if ('serviceWorker' in navigator) {
-              p = p.then(function () {
-                return navigator.serviceWorker.getRegistrations().then(function (regs) {
-                  return Promise.all(regs.map(function (r) { return r.unregister(); }));
-                });
-              });
-            }
-            if ('caches' in window) {
-              p = p.then(function () {
-                return caches.keys().then(function (keys) {
-                  return Promise.all(keys.map(function (k) { return caches.delete(k); }));
-                });
-              });
-            }
-            p.finally(function () { window.location.reload(); });
+            var root = document.getElementById('root');
+            if (!root || root.childElementCount > 0) return;
+            root.innerHTML =
+              '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Nunito,system-ui,sans-serif;text-align:center;">' +
+              '<div style="max-width:440px;background:#2D1611;border:2px solid rgba(245,158,11,0.55);border-radius:16px;padding:24px;box-shadow:0 16px 40px rgba(0,0,0,0.6);">' +
+              '<h1 style="margin:0 0 10px;font-size:22px;color:#FCD34D;">Les Mystères de Pékin</h1>' +
+              '<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#FDE68A;">' +
+              reason +
+              '</p>' +
+              '<button type="button" onclick="window.__pekinHardReload && window.__pekinHardReload()" style="background:#D93829;color:#FFF8E6;border:none;border-radius:12px;padding:12px 20px;font-weight:700;font-size:14px;cursor:pointer;">Actualiser l’application</button>' +
+              '</div></div>';
           } catch (e) {}
         }
-        window.addEventListener('vite:preloadError', recoverFromStaleCache);
+        function clearSwAndCaches() {
+          var p = Promise.resolve();
+          if ('serviceWorker' in navigator) {
+            p = p.then(function () {
+              return navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.unregister(); }));
+              });
+            });
+          }
+          if ('caches' in window) {
+            p = p.then(function () {
+              return caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+              });
+            });
+          }
+          return p;
+        }
+        window.__pekinHardReload = function () {
+          try { sessionStorage.removeItem(RELOAD_KEY); } catch (e) {}
+          clearSwAndCaches().finally(function () {
+            window.location.reload();
+          });
+        };
+        function recoverFromStaleCache(fallbackMsg) {
+          try {
+            if (sessionStorage.getItem(RELOAD_KEY)) {
+              showBootFallback(fallbackMsg || 'Le chargement de la page a échoué (cache ou déploiement incomplet).');
+              return;
+            }
+            sessionStorage.setItem(RELOAD_KEY, '1');
+            clearSwAndCaches().finally(function () { window.location.reload(); });
+          } catch (e) {
+            showBootFallback(fallbackMsg || 'Le chargement de la page a échoué.');
+          }
+        }
+        window.addEventListener('vite:preloadError', function () {
+          recoverFromStaleCache('Une mise à jour vient d’être publiée. Cliquez pour recharger.');
+        });
         window.addEventListener('error', function (ev) {
           var t = ev && ev.target;
-          if (!t) return;
+          if (!t || t === window) {
+            if (ev && ev.message) {
+              var root = document.getElementById('root');
+              if (root && root.childElementCount === 0) {
+                showBootFallback('Erreur au démarrage : ' + ev.message);
+              }
+            }
+            return;
+          }
           if (t.tagName === 'SCRIPT') {
-            recoverFromStaleCache();
+            recoverFromStaleCache('Le script principal du jeu n’a pas pu être chargé. Vérifiez que GitHub Pages déploie via GitHub Actions.');
           } else if (t.tagName === 'LINK') {
+            var rel = (t.getAttribute('rel') || '').toLowerCase();
             var href = t.getAttribute('href') || '';
-            if (href && href.indexOf('fonts.googleapis.com') === -1 && href.indexOf('fonts.gstatic.com') === -1) {
-              recoverFromStaleCache();
+            if (
+              (rel === 'stylesheet' || rel === 'modulepreload') &&
+              href &&
+              href.indexOf('fonts.googleapis.com') === -1 &&
+              href.indexOf('fonts.gstatic.com') === -1
+            ) {
+              recoverFromStaleCache('Une ressource du jeu est introuvable. Cliquez pour actualiser.');
             }
           }
         }, true);
+        window.addEventListener('unhandledrejection', function () {
+          var root = document.getElementById('root');
+          if (root && root.childElementCount === 0) {
+            showBootFallback('Le démarrage a été interrompu. Cliquez pour recharger proprement.');
+          }
+        });
       })();
     </script>
   </head>

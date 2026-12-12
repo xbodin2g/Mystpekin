@@ -24,11 +24,9 @@ const PREFERRED_FRENCH_VOICES = [
 ];
 
 function getConfiguredTtsEndpoint(): string {
-  const customBase = (
-    (import.meta as unknown as { env?: Record<string, string> }).env
-      ?.VITE_TTS_API_URL ?? ''
-  ).trim();
-  if (!customBase) return './api/tts';
+  const env = (import.meta as unknown as { env?: Record<string, string> }).env;
+  const customBase = (env?.VITE_TTS_API_URL ?? '').trim();
+  if (!customBase) return `${env?.BASE_URL ?? './'}api/tts`;
   return `${customBase.replace(/\/$/, '')}/api/tts`;
 }
 
@@ -110,9 +108,14 @@ function splitFrenchIntoChunks(raw: string, maxLen = 165): string[] {
   return chunks;
 }
 
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 class VoiceService {
   private audioCache = new Map<string, string>();
   private currentAudio: HTMLAudioElement | null = null;
+  private sharedAudio: HTMLAudioElement | null = null;
+  private htmlAudioUnlocked = false;
   private cancelAudioWait: (() => void) | null = null;
   private isSpeakingFlag = false;
   private noticeMessage: string | null = null;
@@ -125,14 +128,20 @@ class VoiceService {
   private keepAliveUtterance: SpeechSynthesisUtterance | null = null;
 
   constructor() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      this.refreshVoices();
-      try {
-        window.speechSynthesis.addEventListener?.('voiceschanged', () => {
-          this.refreshVoices();
-        });
-      } catch {
-        // ignore
+    if (typeof window !== 'undefined') {
+      if (typeof Audio !== 'undefined') {
+        this.sharedAudio = new Audio();
+        this.sharedAudio.preload = 'auto';
+      }
+      if ('speechSynthesis' in window) {
+        this.refreshVoices();
+        try {
+          window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+            this.refreshVoices();
+          });
+        } catch {
+          // ignore
+        }
       }
       const warmOnGesture = () => {
         this.unlock();
@@ -158,14 +167,43 @@ class VoiceService {
   }
 
   public unlock() {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    this.refreshVoices();
-    try {
-      if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
+    if (typeof window === 'undefined') return;
+    if (this.sharedAudio && !this.htmlAudioUnlocked) {
+      try {
+        this.sharedAudio.muted = true;
+        this.sharedAudio.src = SILENT_WAV_DATA_URI;
+        const p = this.sharedAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            this.htmlAudioUnlocked = true;
+            if (
+              this.sharedAudio &&
+              this.currentAudio !== this.sharedAudio &&
+              this.sharedAudio.src === SILENT_WAV_DATA_URI
+            ) {
+              this.sharedAudio.pause();
+              this.sharedAudio.muted = false;
+            }
+          }).catch(() => {
+            if (this.sharedAudio) this.sharedAudio.muted = false;
+          });
+        } else {
+          this.htmlAudioUnlocked = true;
+          this.sharedAudio.muted = false;
+        }
+      } catch {
+        if (this.sharedAudio) this.sharedAudio.muted = false;
       }
-    } catch {
-      // ignore
+    }
+    if ('speechSynthesis' in window) {
+      this.refreshVoices();
+      try {
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -214,7 +252,11 @@ class VoiceService {
       this.currentAudio.onended = null;
       this.currentAudio.onerror = null;
       this.currentAudio.pause();
-      this.currentAudio.currentTime = 0;
+      try {
+        this.currentAudio.currentTime = 0;
+      } catch {
+        // ignore
+      }
       this.currentAudio = null;
       wasCancelled = true;
     }
@@ -498,7 +540,9 @@ class VoiceService {
     // 1. Pre-generated expressive Gemini neural voices (works on Android PWA, GitHub Pages & PC offline!)
     const staticFile = STATIC_VOICE_MANIFEST[`${voiceRole}::${normalized}`];
     if (staticFile) {
-      const staticUrl = `./assets/voices/${staticFile}`;
+      const base =
+        (import.meta as unknown as { env?: Record<string, string> }).env?.BASE_URL ?? './';
+      const staticUrl = `${base}assets/voices/${staticFile}`;
       return this.playStaticOrFallback(staticUrl, text, voiceRole, seq, wasCancelled);
     }
 
@@ -545,8 +589,11 @@ class VoiceService {
     if (this.speakSeq !== seq) return false;
     let playedOk = true;
     try {
-      const audio = new Audio(audioUrl);
+      const audio = this.sharedAudio ?? new Audio();
+      audio.muted = false;
+      audio.volume = 1;
       audio.preload = 'auto';
+      audio.src = audioUrl;
       this.currentAudio = audio;
       playedOk = await new Promise<boolean>((resolve) => {
         let settled = false;
